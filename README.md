@@ -25,6 +25,34 @@ The product has exactly three functions.
 | **2. One pack file** | That layer plus terrain, roads, waterways and shelters in a single portable file |
 | **3. Field view** | Answers where am I, which routes are under water, and where the nearest shelter is. Two one-tap field reports go the other way. |
 
+## Screenshots
+
+These are captures of the INGITO prototype interface—not a live deployment. They show the flood map, offline field tools, reporting controls, and portable data-pack workflow using the project’s demonstration data.
+
+### Flood intelligence
+
+![INGITO flood intelligence interface showing radar-observed water on the map](docs/images/ingito-overview.png)
+
+*Flood context and radar-observed water displayed alongside local map information.*
+
+### Offline field operations
+
+![INGITO interface in offline field-operation states](docs/images/offline-field-operations.png)
+
+*The field interface remains available after a data pack has been saved on the device.*
+
+### Reporting and navigation
+
+![INGITO map with field-report controls for water and road-cut observations](docs/images/flood-map-and-field-reports.png)
+
+*Map context with one-tap water and road-cut reporting controls for field observations.*
+
+### Data packs and layers
+
+![INGITO pack and layer controls showing available data and map layers](docs/images/data-packs-and-layers.png)
+
+*Portable pack controls and map layers make the available information visible to the field user.*
+
 ## What is real
 
 Everything below came out of the pipeline in this repository. None of it is placeholder data.
