@@ -50,6 +50,8 @@ const PANELS = ["more", "layers", "alerts", "area", "reports", "source", "packs"
    to fetch from, so the pack can be embedded in the page instead - as the pack file's exact text,
    so the fingerprint worked out from it matches the one recorded when the pack was built. */
 const EMBEDDED_TEXT = typeof globalThis.INGITO_PACK_TEXT === "string" ? globalThis.INGITO_PACK_TEXT : null;
+// Which pack the page carries, read from the head of its text: that pack is on the phone already.
+const EMBEDDED_ID = EMBEDDED_TEXT?.slice(0, 300).match(/"pack_id":"([^"]+)"/)?.[1] || null;
 
 /* The sensor that made the open pack's flood layer, as the pack itself names it. Labels follow the
    pack, so a NISAR observation is never shown as Sentinel-1 (and a Sentinel-1 pack reads as before). */
@@ -173,7 +175,7 @@ const STRINGS = {
     km: (v) => `${v} km`, m: (v) => `${v} m`,
     noteSaved: (type, n, stored, gps) =>
       `${type.toUpperCase()} #${n} ${stored ? "saved on this phone" : "NOT SAVED"}<small>` +
-      `${stored ? "" : "this browser refused storage · "}${gps ? "at your GPS position" : "at the crosshair"}</small>`,
+      `${stored ? "" : "open Reports to retry or export the draft · "}${gps ? "at your GPS position" : "at the crosshair"}</small>`,
     noteRemoved: (type, left) =>
       `${type.toUpperCase()} removed<small>${left} report${left === "1" ? "" : "s"} left on this device</small>`,
     noteNoFix: (problem) =>
@@ -253,7 +255,7 @@ const STRINGS = {
     printNote: "Prints what the screen shows now, with its date and file code. With no printer, choose Save as PDF.",
     printFoot: (when) => `Printed ${when} from Ingito. North is up. Red marks are field reports, what people saw; they are not satellite data.`,
     deleteAll: "Delete all reports", deleteAllArmed: (n) => `Tap again to delete all ${n}`,
-    downloadPack: "Download this pack", openStored: "Open · on this phone",
+    downloadPack: "Download this pack", openStored: "Open · on this phone", notStored: "Download · not on this phone yet",
     codeMismatch: (got, want) => `file code ${got} does not match the index (${want})`,
     mapArea: (km2) => `map area ${km2} km²`,
     labelSub: "A satellite flood map that works with no signal. Check what it shows before you rely on it.",
@@ -359,7 +361,7 @@ const STRINGS = {
     km: (v) => `${v} কিমি`, m: (v) => `${v} মিটার`,
     noteSaved: (type, n, stored, gps) =>
       `${type} #${n} — ${stored ? "এই ফোনে জমা হলো" : "জমা হয়নি"}<small>` +
-      `${stored ? "" : "এই ব্রাউজার জমা রাখতে দিচ্ছে না · "}${gps ? "আপনার জিপিএস অবস্থানে" : "নিশানার জায়গায়"}</small>`,
+      `${stored ? "" : "আবার সংরক্ষণ বা খসড়া রপ্তানি করতে রিপোর্ট খুলুন · "}${gps ? "আপনার জিপিএস অবস্থানে" : "নিশানার জায়গায়"}</small>`,
     noteRemoved: (type, left) => `${type} — বাতিল হলো<small>এই ফোনে আর ${left}টি রিপোর্ট আছে</small>`,
     noteNoFix: (problem) =>
       `এখনো জিপিএস পাওয়া যায়নি<small>${problem} ততক্ষণ কার্ডের তথ্য আর সব রিপোর্ট নিশানার জায়গা ধরে হবে।</small>`,
@@ -438,7 +440,7 @@ const STRINGS = {
     printNote: "এখন পর্দায় যা আছে, তারিখ ও ফাইল কোডসহ প্রিন্ট হবে। প্রিন্টার না থাকলে Save as PDF বেছে নিন।",
     printFoot: (when) => `${when}-এ ইঙ্গিত থেকে প্রিন্ট করা। মানচিত্রের উপরের দিক উত্তর। লাল চিহ্নগুলো মাঠের রিপোর্ট, মানুষের চোখে দেখা; স্যাটেলাইটের তথ্য নয়।`,
     deleteAll: "সব রিপোর্ট মুছুন", deleteAllArmed: (n) => `সব ${n}টি মুছতে আবার চাপুন`,
-    downloadPack: "প্যাকটি নামিয়ে রাখুন", openStored: "খুলুন · এই ফোনে আছে",
+    downloadPack: "প্যাকটি নামিয়ে রাখুন", openStored: "খুলুন · এই ফোনে আছে", notStored: "নামিয়ে নিন · এখনও এই ফোনে নেই",
     codeMismatch: (got, want) => `ফাইল কোড ${got}, তালিকায় আছে ${want}: মেলেনি`,
     mapArea: (km2) => `মানচিত্রের এলাকা ${km2} বর্গকিমি`,
     labelSub: "নেটওয়ার্ক ছাড়াই চলে এমন স্যাটেলাইট বন্যা-মানচিত্র। ভরসা করার আগে দেখে নিন এতে কী আছে।",
@@ -586,38 +588,57 @@ function adminNames() {
 
 /* ------------------------------------------------------------------ storage */
 
-/* Reports live in localStorage: small, synchronous, and still there after the phone is restarted
-   in a boat with no signal. Every read and write is guarded, because private-mode browsers throw
-   instead of returning null. */
-function loadReports() {
+/* IndexedDB owns report durability. Legacy localStorage is retained as recovery evidence. */
+let reportStore = null;
+let reportDevice = null;
+let reportStorageError = false;
+let reportAll = [];
+const reportDrafts = new Map();
+let reportWithdrawn = new Set();
+let reportTransferred = new Set();
+let reportOwned = new Set();
+async function loadReports() {
   try {
-    state.reports = JSON.parse(localStorage.getItem(REPORTS_KEY) || "[]");
+    reportStore = await IngitoReportStore.open();
+    await reportStore.migrate(localStorage.getItem(REPORTS_KEY));
+    reportDevice = await reportStore.deviceId();
+    await reloadReports();
   } catch (error) {
+    reportStorageError = true;
     state.reports = [];
   }
-  state.reports.forEach((report, index) => {
-    if (!report.id) report.id = `r${Date.parse(report.at) || 0}-${index}`;
-  });
 }
 
-/* One storage key for every pack, as before; only the open pack's reports are shown, counted, texted
-   and exported. A report made before reports carried a pack_id belongs to the pack whose area holds it. */
+async function reloadReports() {
+  reportAll = await reportStore.all('reports');
+  const metadata = await reportStore.all('metadata');
+  reportWithdrawn = new Set(metadata.filter(r => r.id.startsWith('withdrawal:')).map(r => r.value.report_id));
+  reportOwned = new Set(metadata.filter(r => r.id.startsWith('owned:')).map(r => r.id.slice(6)));
+  reportTransferred = new Set((await reportStore.all('bundles')).flatMap(b => b.body.reports.map(r => r.id)));
+  splitReports();
+}
+
+/* Exact event identity only. Unassigned legacy data is available in the recovery UI. */
 function splitReports() {
-  const all = [...(state.reportsOther || []), ...state.reports];
-  const root = state.pack.subset_of?.pack_id || state.pack.pack_id;
-  const mine = (report) => (report.pack_id
-    ? report.pack_id === root || report.pack_id.startsWith(`${root}-`)
-    : inBox(state.pack.coverage.bbox, report.lon, report.lat));
+  const all = reportAll.filter(r => !reportWithdrawn.has(r.id));
+  const root = state.pack ? IngitoTransfer.eventKey(state.pack) : null;
+  const mine = report => root !== null && report.event_key === root;
   state.reports = all.filter(mine);
   state.reportsOther = all.filter((report) => !mine(report));
 }
 
-function saveReports() {
+async function saveReportDurably(report) {
   try {
-    localStorage.setItem(REPORTS_KEY, JSON.stringify([...(state.reportsOther || []), ...state.reports]));
+    if (!reportStore) reportStore = await IngitoReportStore.open();
+    await reportStore.save(report);
+    reportDrafts.delete(report.id);
+    reportStorageError = false;
+    await reloadReports();
     return true;
   } catch (error) {
-    return false;              // the map still shows them, and the operator is told they are unsaved
+    reportDrafts.set(report.id, report);
+    reportStorageError = true;
+    return false;              // drafts remain separate from durable map observations
   }
 }
 
@@ -1979,6 +2000,7 @@ function updateReadout() {
 /* ------------------------------------------------------------------ sheets */
 
 function togglePanel(name) {
+  if (state.panel === 'reports') IngitoReportUI.cleanup();
   state.panel = state.panel === name ? null : name;
   state.deleteAllArmed = false;
   el("screen").classList.toggle("panelled", Boolean(state.panel));
@@ -2553,7 +2575,7 @@ function renderPacks() {
     </div>
     ${(state.found?.list || []).filter((entry) => entry.pack_id !== (pack.subset_of?.pack_id || pack.pack_id)).map((entry) => `
       <p class="plain"><b>${esc(entry.name)}</b><br>${esc(entry.sensor)} ${fmtDate(entry.acquisition_date)} &middot; ${num(esc(entry.size_mb))} MB</p>
-      <button class="btn wide" data-pack="${esc(state.found.base + entry.file)}" data-code="${esc(entry.fingerprint || "")}"
+      <button class="btn wide" data-pack="${esc(state.found.base + entry.file)}" data-code="${esc(entry.fingerprint || "")}" data-id="${esc(entry.pack_id)}"
         data-bytes="${Math.round(entry.size_mb * 1048576)}">${text.downloadPack}</button>`).join("")}
     <input type="file" id="pack-other" accept=".json,application/json" hidden>
     ${EMBEDDED_TEXT && state.packText !== EMBEDDED_TEXT ? `<button class="btn wide" id="pack-full">${text.backToFull}</button>` : ""}
@@ -2580,7 +2602,9 @@ function renderPacks() {
   el("pack-other-btn").addEventListener("click", () => el("pack-other").click());
   panel.querySelectorAll("[data-pack]").forEach((button) => {
     button.addEventListener("click", () => getPack(button, el("packs-say")));
-    storedCopy(button.dataset.pack).then((hit) => { if (hit) button.textContent = S().openStored; });
+    storedCopy(button.dataset.pack).then((hit) => {
+      button.textContent = hit || button.dataset.id === EMBEDDED_ID ? S().openStored : S().notStored;
+    });
   });
   el("pack-other").addEventListener("change", (event) =>
     openPackFile(event.target.files[0], packsSay));
@@ -2672,7 +2696,7 @@ function renderReports() {
           <div class="when">${new Date(report.at).toLocaleString(locale)} &middot;
             ${report.accuracy_m ? text.gpsAcc(num(Math.round(report.accuracy_m))) : text.atCrosshair}
             ${report.via === "sms" ? `&middot; ${text.bySms}` : ""}</div></div>
-          <button data-delete="${esc(report.id)}" aria-label="${text.deleteAria(num(index + 1))}">${text.delete}</button></li>`).join("")
+          ${reportOwned.has(report.id) ? `<button data-delete="${esc(report.id)}" aria-label="${reportTransferred.has(report.id) ? (state.lang === 'bn' ? 'রিপোর্ট প্রত্যাহার' : 'Withdraw report') : text.deleteAria(num(index + 1))}">${reportTransferred.has(report.id) ? (state.lang === 'bn' ? 'প্রত্যাহার' : 'Withdraw') : text.delete}</button>` : ''}</li>`).join("")
       + `</ul>`
     : `<p class="plain">${text.reportsEmpty}</p>`;
 
@@ -2690,7 +2714,7 @@ function renderReports() {
     <button class="btn wide" id="sms-add">${text.smsAdd}</button>
     <p class="plain" id="sms-say" role="status">${smsSaid(text)}</p>
     <p class="plain dim">${text.reportsStored}</p>
-    ${count ? `<button class="btn wide danger far${state.deleteAllArmed ? " armed" : ""}" id="clear-reports">${
+    ${count && state.reports.every(r => reportOwned.has(r.id) && !reportTransferred.has(r.id)) ? `<button class="btn wide danger far${state.deleteAllArmed ? " armed" : ""}" id="clear-reports">${
       state.deleteAllArmed ? text.deleteAllArmed(num(count)) : text.deleteAll}</button>` : ""}`;
 
   el("export-file").addEventListener("click", exportReports);
@@ -2705,8 +2729,8 @@ function renderReports() {
       el("sms-out").innerHTML = `${text.smsCopyHand}<textarea readonly>${esc(smsBody())}</textarea>`;
     }
   });
-  el("sms-add").addEventListener("click", () => {
-    state.smsRead = readTexts(el("sms-in").value);    // kept as counts, so it re-reads in either language
+  el("sms-add").addEventListener("click", async () => {
+    state.smsRead = await readTexts(el("sms-in").value);
     renderReports();
   });
   el("panel-reports").querySelectorAll("[data-delete]").forEach((button) => {
@@ -2717,7 +2741,7 @@ function renderReports() {
     // Two separate taps, because this destroys every observation on the device and cannot be
     // undone. A double tap is not a decision, so the second tap only counts after a pause, and a
     // primed button disarms itself rather than wait for a stray thumb.
-    clear.addEventListener("click", () => {
+    clear.addEventListener("click", async () => {
       if (!state.deleteAllArmed) {
         const armedAt = Date.now();
         state.deleteAllArmed = armedAt;
@@ -2730,14 +2754,21 @@ function renderReports() {
         return;
       }
       if (Date.now() - state.deleteAllArmed < DELETE_ALL_PAUSE_MS) return;
-      state.reports = [];
+      for (const report of [...state.reports]) await deleteReport(report.id);
       state.lastId = null;
       state.deleteAllArmed = false;
-      saveReports();
       hideNote();
       afterReportsChanged();
     });
   }
+  const handoff = document.createElement('section');
+  handoff.id = 'report-handoff';
+  el('panel-reports').append(handoff);
+  IngitoReportUI.render(handoff, {
+    lang: state.lang, store: reportStore, event: IngitoTransfer.eventKey(state.pack),
+    drafts: reportDrafts, error: reportStorageError,
+    retry: saveReportDurably, refresh: async (render = true) => { await reloadReports(); if (render) afterReportsChanged(); else { updateCounts(); draw(); } },
+  });
 }
 
 /* ------------------------------------------------------------------ search, offline */
@@ -2876,14 +2907,18 @@ function hideNote() {
   el("confirm").hidden = true;
 }
 
-function addReport(type) {
+async function addReport(type) {
   if (!state.pack) return;
   if (state.panel && !wide()) closePanel();         // so the confirmation can be seen
   const point = aim();
   const gps = gpsHere();
   updateReadout();                                   // so state.here names this exact point
   const report = {
-    id: `r${Date.now().toString(36)}${state.reports.length}`,
+    schema: 'ingito.report/1',
+    id: IngitoTransfer.uuid(),
+    event_key: IngitoTransfer.eventKey(state.pack),
+    device_id: reportDevice || (reportDevice = IngitoTransfer.uuid()),
+    pack_sha256: null,
     type,
     lon: Number(point[0].toFixed(6)),
     lat: Number(point[1].toFixed(6)),
@@ -2902,30 +2937,31 @@ function addReport(type) {
       radar_saw_water: state.stats.inWater(point[0], point[1]),
     },
   };
-  state.reports.push(report);
+  try { report.pack_sha256 = await IngitoTransfer.sha256(state.packText); } catch { /* explicit unavailable provenance */ }
   state.lastId = report.id;
-  const stored = saveReports();
+  const stored = await saveReportDurably(report);
   buzz();
   afterReportsChanged();
-  showNote("saved", { type, n: state.reports.length, stored, gps }, true);
+  showNote("saved", { type, n: state.reports.length, stored, gps }, stored);
 }
 
-function deleteReport(id) {
+async function deleteReport(id) {
   const index = state.reports.findIndex((report) => report.id === id);
   if (index < 0) return null;
-  const [removed] = state.reports.splice(index, 1);
+  const removed = state.reports[index];
+  try { await reportStore.remove(id); await reloadReports(); }
+  catch { reportStorageError = true; renderReports(); return null; }
   if (state.lastId === id) {       // the box was about this report: it must not say it still exists
     state.lastId = null;
     hideNote();
   }
-  saveReports();
   afterReportsChanged();
   return removed;
 }
 
-function undoLast() {
+async function undoLast() {
   if (!state.lastId) return;
-  const removed = deleteReport(state.lastId);
+  const removed = await deleteReport(state.lastId);
   if (!removed) return;
   buzz();
   showNote("removed", { type: removed.type, left: state.reports.length }, false);
@@ -2961,7 +2997,7 @@ function framedStop(event, say) {
 
 /* Reads report lines out of pasted text, whatever else the message holds, and adds the new ones.
    They stay marked as received: drawn hollow, listed "by text message", never merged with the radar. */
-function readTexts(words) {
+async function readTexts(words) {
   const known = new Set(state.reports.map(smsLine));
   let added = 0;
   let repeat = 0;
@@ -2974,8 +3010,9 @@ function readTexts(words) {
     if (Number.isNaN(Date.parse(at)) || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
     known.add(line);
     const point = [Number(lon), Number(lat)];
-    state.reports.push({
-      id: `s${Date.now().toString(36)}${state.reports.length}`,
+    const report = {
+      schema: 'ingito.report/1', id: 'sms-' + await IngitoTransfer.sha256(line),
+      event_key: IngitoTransfer.eventKey(state.pack), device_id: 'legacy-sms-unknown', pack_sha256: null,
       type: kind === "W" ? "water_here" : "road_cut",
       lon: point[0],
       lat: point[1],
@@ -2987,16 +3024,11 @@ function readTexts(words) {
       hazard: state.pack.hazard.type,
       source: "field observation, received by text message",
       via: "sms",
-      satellite: {
-        sensor: state.pack.observation.sensor,
-        observation_date: state.pack.observation.acquisition_date,
-        radar_saw_water: state.stats.inWater(point[0], point[1]),
-      },
-    });
-    added += 1;
+      satellite: null,
+    };
+    if (await saveReportDurably(report)) added += 1;
   }
   if (added) {
-    saveReports();
     afterReportsChanged();
   }
   return { added, repeat };
@@ -3023,6 +3055,11 @@ function exportReports() {
     generator: "Ingito field instrument",
     exported_at: new Date().toISOString(),
     pack_id: state.pack.pack_id,
+    pack_observation: {                            // the open pack's, never the previous pack's
+      sensor: state.pack.observation.sensor,
+      acquisition_date: state.pack.observation.acquisition_date,
+      district: state.pack.admin?.district || null,
+    },
     note: "Human field observations. NOT satellite-derived. Each feature carries its own time and position.",
     features: state.reports.map((report) => ({
       type: "Feature",
@@ -3166,6 +3203,7 @@ function picture(src) {
 }
 
 function openPack(text, source) {
+  const switching = Boolean(state.pack);           // a pack was open: the new one is shown whole
   let pack;
   try {
     pack = JSON.parse(text);
@@ -3227,7 +3265,10 @@ function openPack(text, source) {
   el("controls").hidden = false;
   setLens(false);
   resize();                        // the canvas needs its real size before the view is fitted
-  openOnWater(pack);
+  // The first pack opens on its water; a pack switched to is fitted whole to its coverage box, so
+  // nothing of the old pack's place or zoom carries over.
+  if (switching) state.view = viewFor(pack.coverage.bbox, 0.94);
+  else openOnWater(pack);
   // On a wide screen the side column is always visible, so it opens on More rather than standing
   // empty.
   if (wide() && !state.panel) togglePanel("more");
@@ -3294,7 +3335,7 @@ function renderGate() {
     <div class="row"><span><b>${esc(entry.name)}</b></span><span>${num(esc(entry.size_mb))} MB</span></div>
     <div class="row dim"><span>${esc(entry.hazard)} &middot; ${esc(entry.sensor)} ${fmtDate(entry.acquisition_date)}</span>
       <span>${text.mapArea(num(esc(entry.area_km2)))}</span></div>
-    <button class="btn wide primary" data-pack="${esc(found.base + entry.file)}" data-code="${esc(entry.fingerprint || "")}"
+    <button class="btn wide primary" data-pack="${esc(found.base + entry.file)}" data-code="${esc(entry.fingerprint || "")}" data-id="${esc(entry.pack_id)}"
       data-bytes="${Math.round(entry.size_mb * 1048576)}">${text.downloadPack}</button>`).join("");
   card.querySelectorAll("[data-pack]").forEach((button) =>
     button.addEventListener("click", () => getPack(button, el("progress"))));
@@ -3309,7 +3350,8 @@ async function getPack(button, out) {
     // A pack already on this phone opens from its stored copy, with or without a network - unless
     // the index now names a different build of it, which is downloaded instead.
     const want = button.dataset.code;
-    let packText = await storedCopy(button.dataset.pack);
+    let packText = await storedCopy(button.dataset.pack) ||
+      (button.dataset.id && button.dataset.id === EMBEDDED_ID ? EMBEDDED_TEXT : null);
     if (packText && want && (await fingerprintOf(packText)) !== want) packText = null;
     const fresh = !packText;
     if (fresh) packText = await downloadText(button.dataset.pack, Number(button.dataset.bytes), out);
@@ -3329,7 +3371,7 @@ async function getPack(button, out) {
 }
 
 async function boot() {
-  loadReports();
+  await loadReports();
   const savedTheme = remembered(THEME_KEY);
   state.theme = savedTheme === "dark" || savedTheme === "light" ? savedTheme
     : (globalThis.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light");

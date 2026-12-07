@@ -509,6 +509,10 @@
     #print-sheet p { margin: 4pt 0; }
     #print-sheet .p-small { font-size: 8.5pt; }
   }
+#report-handoff { overflow-wrap: anywhere; }
+#report-handoff fieldset { min-width: 0; margin: 12px 0; }
+#report-handoff label { display: block; margin: 12px 0; }
+#report-handoff input, #report-handoff select, #report-handoff textarea { display: block; max-width: 100%; box-sizing: border-box; }
 </style>
 
 <!-- The icon set: one stroke weight, round ends, drawn for this instrument. -->
@@ -649,4 +653,7 @@
 <!-- Only present in a published build: the pack inlined so the page needs no packs folder.
      Missing locally, which is harmless - the instrument then downloads or imports a pack file. -->
 <script src="pack-embed.js"></script>
+<script src="report-transfer.js"></script>
+<script src="report-store.js"></script>
+<script src="report-ui.js"></script>
 <script src="app.js"></script>
