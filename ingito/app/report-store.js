@@ -112,6 +112,14 @@
     async importBundle(bundle, event_key) {
       bundle = await T.validateBundle(T.canonical(bundle));
       if (bundle.event_key !== event_key) throw Error('Wrong event');
+      // A repeated ID could replace the hash of the record selected for insertion.
+      // Reject the entire envelope before hashing or opening a write transaction.
+      const reportIds = new Set();
+      for (const r of bundle.reports) {
+        if (typeof r?.id !== 'string') continue;
+        if (reportIds.has(r.id)) throw Error('Duplicate report ID');
+        reportIds.add(r.id);
+      }
       // Preview is repeated inside the write transaction to prevent stale-preview races.
       const hashes = new Map();
       for (const r of bundle.reports) if (!T.validateReport(r)) hashes.set(r.id, await T.hash(r));

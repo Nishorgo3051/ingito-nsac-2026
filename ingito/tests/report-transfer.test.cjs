@@ -1,6 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const T = require('../app/report-transfer.js');
+const { Store } = require('../app/report-store.js');
 const report = () => ({ schema: 'ingito.report/1', id: T.uuid(), event_key: 'event', device_id: 'device', pack_id: 'event', pack_sha256: null,
   type: 'water_here', lon: 91.4, lat: 23, at: '2026-01-01T00:00:00.000Z', accuracy_m: null, placed: 'crosshair', source: 'field observation', satellite: null });
 test('canonical sorting, UTF-8 hash, array ordering and invalid values', async () => {
@@ -35,4 +36,18 @@ test('receipt validation rejects malformed and duplicate acknowledgements', () =
   const receipt = { schema: 'ingito.receipt/1', receipt_id: 'r', bundle_id: 'b', received_at: '2026-01-01T00:00:00.000Z', accepted: [{ report_id: 'id', payload_sha256: 'a'.repeat(64) }], duplicates: [], rejected: [] };
   assert.deepEqual(T.validateReceipt(JSON.stringify(receipt)), receipt);
   assert.throws(() => T.validateReceipt(JSON.stringify({ ...receipt, duplicates: receipt.accepted })));
+});
+
+test('repeated IDs are rejected before opening a write transaction', async () => {
+  for (const variant of ['conflicting', 'identical', 'invalid']) {
+    const first = report();
+    const second = variant === 'conflicting' ? { ...first, lon: 92 }
+      : variant === 'invalid' ? { ...first, lat: 100 } : { ...first };
+    const bundle = await T.makeBundle('event', [report(), first, second]);
+    const store = new Store(null);
+    let writes = 0;
+    store.transaction = async () => { writes++; throw Error('Unexpected transaction'); };
+    await assert.rejects(store.importBundle(bundle.body, 'event'), /Duplicate report ID/);
+    assert.equal(writes, 0, variant);
+  }
 });

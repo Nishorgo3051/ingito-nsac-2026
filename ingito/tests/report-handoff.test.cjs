@@ -51,10 +51,33 @@ test('two-device offline handoff, storage failures, migration, receipts and UI',
     });
     const receipt = await receiver.evaluate(async ({ body }) => {
       globalThis.testStore = await IngitoReportStore.open('test-receiver'); const s = testStore;
+      const snapshot = async () => IngitoTransfer.canonical(await Promise.all(
+        ['reports', 'bundles', 'receipts', 'metadata'].map(name => s.all(name))));
+      const assertRejectedAtomically = async () => {
+        const before = await snapshot();
+        const first = body.reports[0];
+        for (const reports of [[first, { ...first, lon: 90 }], [{ ...first, lon: 90 }, first], [first, first]]) {
+          const bad = await IngitoTransfer.makeBundle('event', reports);
+          let error;
+          try { await s.importBundle(bad.body, 'event'); } catch (e) { error = e; }
+          if (!error?.message.includes('Duplicate report ID')) throw Error('Repeated ID bundle accepted');
+          if (await snapshot() !== before) throw Error('Rejected bundle changed storage');
+        }
+      };
+      await assertRejectedAtomically();
       const r = await s.importBundle(body, 'event');
       if (r.accepted.length !== 2) throw Error('Import failed');
       const again = await s.importBundle(body, 'event');
       if (again.duplicates.length !== 2 || (await s.all('reports')).length !== 2) throw Error('Duplicate import');
+      await assertRejectedAtomically();
+      for (const receipt of [r, again]) {
+        const issued = await s.get('receipts', receipt.receipt_id);
+        for (const entry of [...issued.body.accepted, ...issued.body.duplicates]) {
+          if (entry.payload_sha256 !== await IngitoTransfer.hash(await s.get('reports', entry.report_id))) {
+            throw Error('Receipt hash differs from committed record');
+          }
+        }
+      }
       const changed = await IngitoTransfer.makeBundle('event', [{ ...body.reports[0], lon: 90 }]);
       const conflict = await s.importBundle(changed.body, 'event');
       if (conflict.rejected[0].reason !== 'conflict') throw Error('Conflict overwritten');

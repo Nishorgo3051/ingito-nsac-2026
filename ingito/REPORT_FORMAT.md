@@ -53,6 +53,8 @@ and can be downloaded again. Preparing/exporting means handoff prepared, not
 received. Existing GeoJSON export remains separate and is not a receipt protocol.
 
 Preview shows new, duplicate, conflicting, invalid and wrong-event report counts.
+IDs within one bundle must be unique, including identical repeats. Repeated IDs
+reject the whole bundle before any writes. Deduplication below applies across imports.
 Confirmation rechecks identities inside the import transaction. Same ID and
 canonical payload is a duplicate; different content is rejected without overwrite.
 Valid entries and an issued receipt commit atomically. No receipt is downloadable
