@@ -612,7 +612,7 @@ async function loadReports() {
 async function reloadReports() {
   reportAll = await reportStore.all('reports');
   const metadata = await reportStore.all('metadata');
-  reportWithdrawn = new Set(metadata.filter(r => r.id.startsWith('withdrawal:')).map(r => r.value.report_id));
+  reportWithdrawn = new Set(metadata.filter(r => r.id.startsWith('local-withdrawal:')).map(r => r.value.report_id));
   reportOwned = new Set(metadata.filter(r => r.id.startsWith('owned:')).map(r => r.id.slice(6)));
   reportTransferred = new Set((await reportStore.all('bundles')).flatMap(b => b.body.reports.map(r => r.id)));
   splitReports();

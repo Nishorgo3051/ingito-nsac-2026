@@ -84,7 +84,7 @@
     }
     async prepare(event_key) {
       const reports = (await this.all('reports')).filter(r => r.event_key === event_key);
-      const withdrawals = (await this.all('metadata')).filter(r => r.id.startsWith('withdrawal:') && r.value.event_key === event_key).map(r => r.value);
+      const withdrawals = (await this.all('metadata')).filter(r => r.id.startsWith('local-withdrawal:') && r.value.event_key === event_key).map(r => r.value);
       const bundle = await T.makeBundle(event_key, reports, withdrawals);
       await this.transaction(['reports', 'bundles'], 'readwrite', (tx, done, fail) => {
         tx.objectStore('reports').getAll().onsuccess = e => {
@@ -104,7 +104,7 @@
         tx.objectStore('bundles').getAll().onsuccess = e => {
           const transferred = e.target.result.some(b => b.body?.reports.some(x => x.id === id));
           if (transferred && !owned) return fail(Error('Only the originating device can withdraw a transferred report; record a review instead'));
-          if (transferred) tx.objectStore('metadata').put({ id: 'withdrawal:' + id, value: withdrawal });
+          if (transferred) tx.objectStore('metadata').put({ id: 'local-withdrawal:' + id, value: withdrawal });
           else tx.objectStore('reports').delete(id);
         };
       });
@@ -144,11 +144,20 @@
           // Queue finalization after report requests (their callbacks may enqueue inserts).
           records.getAll().onsuccess = ev => {
             const known = new Map([...ev.target.result, ...bundle.reports.filter(r => !T.validateReport(r) && r.event_key === event_key)].map(r => [r.id, r]));
+            const requestIds = new Set();
             for (const w of bundle.withdrawals) {
+              if (requestIds.has(w?.id)) return fail(Error('Repeated withdrawal request ID'));
+              requestIds.add(w?.id);
               if (T.validateWithdrawal(w) || w.event_key !== event_key || bundle.event_key !== event_key) return fail(Error('Invalid or wrong-event withdrawal'));
               const report = known.get(w.report_id);
               if (!report || report.device_id !== w.device_id || hashes.get(w.report_id) !== w.report_sha256 || receipt.rejected.some(x => x.report_id === w.report_id)) return fail(Error('Withdrawal does not match original report'));
-              tx.objectStore('metadata').put({ id: 'withdrawal:' + w.report_id, value: w });
+              const meta = tx.objectStore('metadata');
+              const id = 'withdrawal-request:' + w.id;
+              meta.get(id).onsuccess = event => {
+                const previous = event.target.result;
+                if (previous && T.canonical(previous.value) !== T.canonical(w)) return fail(Error('Withdrawal request ID conflict'));
+                if (!previous) meta.put({ id, value: w });
+              };
             }
             if (!e.target.result) tx.objectStore('bundles').add({ id: bundle.bundle_id, direction: 'in', body: bundle });
             tx.objectStore('receipts').put({ id: receipt.receipt_id, direction: 'issued', body: receipt });

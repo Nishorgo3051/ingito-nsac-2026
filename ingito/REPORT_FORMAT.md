@@ -81,7 +81,10 @@ device_id, at. The originating installation may withdraw; a receiving coordinato
 uses review instead. Withdrawn reports disappear from active map/counts but remain
 in the handoff record. Bundles carry originals alongside withdrawals so receivers
 can validate hashes even if the first transfer was missed. Receipts acknowledge
-report versions; they do not separately authenticate withdrawal intent.
+report versions. A receiving device displays a matching withdrawal as an unverified
+request. It keeps the report active and keeps its own reviews local. Only withdrawals
+created locally enter new bundles. Older withdrawal entries lack reliable origin
+information and appear as review requests. Previously exported files retain their original bytes.
 
 ## Test commands
 

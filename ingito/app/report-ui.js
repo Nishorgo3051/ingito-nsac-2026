@@ -107,13 +107,15 @@
       for (const b of bundles.filter(b => b.direction === 'out' && b.body.event_key === ctx.event)) download(host, b.text, 'ingito-' + b.id + '.json', b.id);
       for (const r of receipts.filter(r => r.direction === 'issued')) download(host, T.canonical(r.body), 'ingito-receipt-' + r.id + '.json', w.receipts + ' ' + r.id);
       if (!mine.length) node('p', w.empty, host);
-      const withdrawn = new Set(metadata.filter(x => x.id.startsWith('withdrawal:')).map(x => x.value.report_id));
+      const requests = new Set(metadata.filter(x => x.id.startsWith('withdrawal-request:') || x.id.startsWith('withdrawal:')).map(x => x.value.report_id));
+      const withdrawn = new Set(metadata.filter(x => x.id.startsWith('local-withdrawal:')).map(x => x.value.report_id));
       for (const r of mine) {
         const box = node('fieldset', '', host); node('legend', r.id, box);
         const digest = await T.hash(r);
         if (!host.isConnected) return;
         const received = receipts.some(x => x.direction === 'received' && [...x.body.accepted, ...x.body.duplicates].some(a => a.report_id === r.id && a.payload_sha256 === digest));
         node('p', withdrawn.has(r.id) ? w.withdrawn : received ? w.received : w.saved, box);
+        if (requests.has(r.id)) node('p', ctx.lang === 'bn' ? 'প্রত্যাহারের অনুরোধ যাচাই করা হয়নি। মূল পর্যবেক্ষণ পর্যালোচনা করুন।' : 'Unverified withdrawal request. Review the original observation.', box);
         if (T.clockSuspect(r)) node('p', w.clock, box);
         const label = node('label', w.review, box), select = node('select', '', label);
         ['pending', 'corroborated', 'disputed'].forEach(s => { const option = node('option', w[s], select); option.value = s; });

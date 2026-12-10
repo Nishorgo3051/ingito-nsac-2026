@@ -102,7 +102,15 @@ test('two-device offline handoff, storage failures, migration, receipts and UI',
     }, receipt);
     await receiver.evaluate(async bundle => {
       await testStore.importBundle(bundle.body, 'event');
-      if (!(await testStore.all('metadata')).some(x => x.id.startsWith('withdrawal:'))) throw Error('Withdrawal lost');
+      await testStore.importBundle(bundle.body, 'event');
+      testStore.db.close();
+      globalThis.testStore = await IngitoReportStore.open('test-receiver');
+      const requests = (await testStore.all('metadata')).filter(x => x.id.startsWith('withdrawal-request:'));
+      if (requests.length !== 1) throw Error('Expected one persistent request');
+      const original = bundle.body.reports.find(r => r.id === requests[0].value.report_id);
+      if (IngitoTransfer.canonical(await testStore.get('reports', original.id)) !== IngitoTransfer.canonical(original)) throw Error('Original changed');
+      await testStore.put('metadata', { id: 'withdrawal:' + original.id, value: requests[0].value });
+      if ((await testStore.prepare('event')).body.withdrawals.length) throw Error('External or legacy withdrawal forwarded');
     }, withdrawal);
     // Exercise UI with real store, untrusted provenance, localised labels and download fallback.
     await receiver.evaluate(async () => {
@@ -111,6 +119,8 @@ test('two-device offline handoff, storage failures, migration, receipts and UI',
     });
     assert.equal(await receiver.getByRole('button', { name: 'Prepare report bundle', exact: true }).count(), 1);
     assert.equal(await receiver.locator('input[type=file]').count(), 2);
+    assert.equal(await receiver.getByText('Unverified withdrawal request. Review the original observation.', { exact: true }).count(), 1);
+    assert.equal(await receiver.getByText('Withdrawn', { exact: true }).count(), 0);
     assert.equal(await receiver.locator('img').count(), 0);
     await receiver.locator('input[type=file]').first().setInputFiles({ name: 'bundle.json', mimeType: 'application/json', buffer: Buffer.from(bundle.text) });
     await receiver.getByRole('button', { name: 'Confirm import', exact: true }).waitFor();

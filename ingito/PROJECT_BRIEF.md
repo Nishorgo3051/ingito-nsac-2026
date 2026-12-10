@@ -40,8 +40,8 @@ Offline handoff work: PR #2, branch `codex/offline-report-handoff`.
 - Automated desktop tests do not establish Android field reliability, source-data
   accuracy, or usefulness to a real coordinator.
 
-Next safety task: define and test incoming-withdrawal review rather than treating
-public identifiers as authorization. This brief does not authorize implementation.
+Incoming withdrawals and older entries of uncertain origin appear as unverified
+requests alongside the observation. New bundles carry only local withdrawals.
 
 ## Relevant tests
 
