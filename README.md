@@ -1,57 +1,26 @@
-# Ingito (ইঙ্গিত): last-mile flood intelligence
+# INGITO (ইঙ্গিত)
 
-**NASA radar shows where the water is. We get that map to the teams who need it, in the places where the network has already died.**
+INGITO is an offline flood-mapping prototype for Bangladesh. Explore the August 2024 Feni map, save a pack to your phone, and record observations of water or a cut road.
 
-Team Ingito · NASA Space Apps Challenge 2026 · **Dancing with the SARs**
+**[Open the live web app](https://nishorgo3051.github.io/ingito-nsac-2026/ingito/app/)**
 
-| Name | Role |
-|---|---|
-| Nishorgo Nirupom | Team Lead |
-| Madeeha Obaidiyah | Lead Developer |
-| Tabin Zaman | Documentary & Visual Media Lead |
-| Alvan Zahedy | Software Engineer |
+On Android, open the link in Chrome and use its menu to install the app or add a home-screen shortcut. While connected, tap **Download this pack** to save the map for offline use.
 
-Built for humanitarian relief teams, and open to anyone who wants to install and use it.
+## Explore the Feni pack
 
-"Ingito" (ইঙ্গিত) is Bangla for *a sign*. The satellite gives the first sign of where the water is; the person standing in it sends the next one back.
+Compare radar observations from 9 and 21 August 2024 alongside roads, waterways, terrain and mapped shelter locations. Where a road crosses detected water, its passability needs a field check.
 
-## What it does
+**Feni map and field observation controls**
 
-The product has exactly three functions.
+<a href="docs/images/map.jpg"><img src="docs/images/map.jpg" width="320" alt="Feni map and field observation controls in the INGITO mobile interface"></a>
 
-| | |
-|---|---|
-| **1. Flood layer** | Real Sentinel-1 radar turned into a flood layer that carries its own sensor, dates and limitations |
-| **2. One pack file** | That layer plus terrain, roads, waterways and shelters in a single portable file |
-| **3. Field view** | Answers where am I, which routes are under water, and where the nearest shelter is. Two one-tap field reports go the other way. |
+**Map layers**
 
-## Screenshots
+<a href="docs/images/layers.jpg"><img src="docs/images/layers.jpg" width="320" alt="Map layers in the INGITO mobile interface"></a>
 
-These are captures of the INGITO prototype interface—not a live deployment. They show the flood map, offline field tools, reporting controls, and portable data-pack workflow using the project’s demonstration data.
+**Offline pack controls**
 
-### Flood intelligence
-
-![INGITO flood intelligence interface showing radar-observed water on the map](docs/images/ingito-overview.png)
-
-*Flood context and radar-observed water displayed alongside local map information.*
-
-### Offline field operations
-
-![INGITO interface in offline field-operation states](docs/images/offline-field-operations.png)
-
-*The field interface remains available after a data pack has been saved on the device.*
-
-### Reporting and navigation
-
-![INGITO map with field-report controls for water and road-cut observations](docs/images/flood-map-and-field-reports.png)
-
-*Map context with one-tap water and road-cut reporting controls for field observations.*
-
-### Data packs and layers
-
-![INGITO pack and layer controls showing available data and map layers](docs/images/data-packs-and-layers.png)
-
-*Portable pack controls and map layers make the available information visible to the field user.*
+<a href="docs/images/packs.jpg"><img src="docs/images/packs.jpg" width="320" alt="Offline pack controls in the INGITO mobile interface"></a>
 
 ## What is real
 
@@ -65,7 +34,7 @@ Everything below came out of the pipeline in this repository. None of it is plac
 
 **Passes:** relative orbit 114, ascending. **9 Aug 2024** (baseline) against **21 Aug 2024** (flood): same track, same viewing geometry, twelve days apart.
 
-**Result:** **21.7 km² of new open water in 1,159 patches**, 2.3% of the 929 km² district, at threshold 1.25.
+**Result:** **21.7 km² of mapped open-water change in 1,159 patches**, 2.3% of the 929 km² district, at threshold 1.25.
 
 **Pack:** one file, 6.7 MB. It holds:
 - the flood layer;
@@ -81,9 +50,7 @@ Everything below came out of the pipeline in this repository. None of it is plac
 Names are in Bangla and English wherever the map has them.
 
 **Limitation**
-- Radar-dark detection finds **open water only**. Water among rice, trees and houses bounces the signal twice and looks brighter, so it is missed.
-- The area is therefore a **lower bound**, and it under-counts exactly where people live. That is why the field reports exist.
-- No validated flood map exists for this event, so **no accuracy figure is claimed**.
+- Radar can miss inundation beneath vegetation and among buildings. Other dark surfaces can produce false positives. The mapped area has no independent flood-accuracy validation.
 
 **NISAR:** `sar-flood/nisar_flood.py` is a working NISAR L-band pipeline, run against real NISAR L2 GCOV granules (south Chattogram, 12 July 2026). It is an extension, clearly labelled, and the Feni demonstration does not depend on it.
 
@@ -122,6 +89,15 @@ The place, dates and names come from one config file per area in `areas/`; each 
 - Other folders hold earlier experiments.
 
 ## Credits
+
+Team Ingito · NASA Space Apps Challenge 2026 · **Dancing with the SARs**
+
+| Name | Role |
+|---|---|
+| Nishorgo Nirupom | Team Lead |
+| Madeeha Obaidiyah | Lead Developer |
+| Tabin Zaman | Documentary & Visual Media Lead |
+| Alvan Zahedy | Software Engineer |
 
 **Data**
 - Sentinel-1 and Sentinel-2: ESA Copernicus, via the Microsoft Planetary Computer.
