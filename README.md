@@ -1,6 +1,6 @@
 # INGITO (ইঙ্গিত)
 
-INGITO is an offline flood-mapping prototype for Bangladesh. Explore the August 2024 Feni map, save a pack to your phone, and record observations of water or a cut road.
+We built INGITO to let field teams carry a flood map on a phone when they lose signal. The prototype uses satellite radar from the August 2024 floods in Feni, Bangladesh. With the map saved, you can mark where you see water or find a road cut off by flooding.
 
 **[Open the live web app](https://nishorgo3051.github.io/ingito-nsac-2026/ingito/app/)**
 
