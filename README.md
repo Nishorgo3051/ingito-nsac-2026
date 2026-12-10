@@ -10,13 +10,9 @@ On Android, open the link in Chrome and use its menu to install the app or add a
 
 Compare radar observations from 9 and 21 August 2024 alongside roads, waterways, terrain and mapped shelter locations. Where a road crosses detected water, its passability needs a field check.
 
-![Feni prototype map with radar-detected water and local map features](docs/images/ingito-overview.png)
+[![Feni radar comparison showing the 9 August baseline, the 21 August pass and mapped open-water change](sar-flood/out/Feni_s1_flood_2024-08-21.png)](sar-flood/out/Feni_s1_flood_2024-08-21.png)
 
-Select a preview for the full screenshot.
-
-<a href="docs/images/offline-field-operations.png"><img src="docs/images/offline-field-operations.png" width="210" alt="Offline field tools"></a>
-<a href="docs/images/flood-map-and-field-reports.png"><img src="docs/images/flood-map-and-field-reports.png" width="210" alt="Water and cut-road reporting controls"></a>
-<a href="docs/images/data-packs-and-layers.png"><img src="docs/images/data-packs-and-layers.png" width="210" alt="Pack and map layer controls"></a>
+[Browse app screenshots](docs/images/)
 
 ## What is real
 
