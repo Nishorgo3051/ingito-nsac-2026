@@ -12,20 +12,20 @@
 
 // Bump on every change to the shell files: the browser only re-installs this worker when this
 // file's bytes change, so without a bump a phone keeps serving the old page from its cache.
-const SHELL = "ingito-shell-v21";
+const SHELL = "ingito-shell-v24-reports";
 // Marks replies this worker invents while offline, so the page's connectivity check can tell them
 // apart from real answers that came over the network.
 const OFFLINE_HEADER = { "Content-Type": "text/plain", "X-Ingito-Offline": "1" };
-const FILES = ["./", "index.html", "app.js", "sw.js",
+const FILES = ["./", "index.html", "app.js", "report-transfer.js", "report-store.js", "report-ui.js", "sw.js",
                "fonts/inter-latin.woff2", "fonts/inter-latin-ext.woff2", "fonts/hind-siliguri-bengali-400.woff2",
                "fonts/hind-siliguri-bengali-600.woff2", "fonts/hind-siliguri-bengali-700.woff2",
                "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", (event) => {
-  // allSettled, not all: one missing file must not leave the instrument with no cached shell.
+  // Every listed dependency is required: never activate without the report helpers.
   event.waitUntil(
     caches.open(SHELL)
-      .then((cache) => Promise.allSettled(
+      .then((cache) => Promise.all(
         FILES.map((file) => cache.add(new Request(file, { cache: "reload" })))))
       .then(() => self.skipWaiting()));
 });

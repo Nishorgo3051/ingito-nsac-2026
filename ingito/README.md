@@ -269,6 +269,20 @@ pipeline: it has been run against real NISAR L2 GCOV granules (south Chattogram,
 and the demonstration above does not depend on it. The sensor name is metadata in the pack, so the
 same instrument displays either source without a line of code changing.
 
+## Offline report handoff
+
+Reports now use transactional IndexedDB storage. In Reports, prepare a report
+bundle, transfer it to the coordinator, preview and confirm its import, then
+return the generated receipt. Exporting alone does not mean received. Existing
+GeoJSON and SMS export remain available. Legacy reports require explicit event
+assignment; the original localStorage value is retained for recovery.
+
+Unsaved drafts offer retry and JSON export. Keep the page open until saved or
+exported. Browser data can be evicted or cleared: keep bundles and receipts on a
+second device. There is no automatic upload and receipts are not authenticated
+signatures. See [REPORT_FORMAT.md](REPORT_FORMAT.md) for contracts, limits,
+withdrawal semantics, recovery and test instructions.
+
 ## Attribution
 
 - Sentinel-1 data: ESA Copernicus; RTC product via the Microsoft Planetary Computer.
