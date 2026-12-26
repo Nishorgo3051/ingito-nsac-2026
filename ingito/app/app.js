@@ -790,15 +790,15 @@ function openOnWater(pack) {
   // holds patches just over its edge, and must not open on one of those.
   const features = [...(pack.observation.features || [])].sort((a, b) => b.km2 - a.km2);
   for (const feature of features) {
-    const ring = feature.rings[0];
-    const [west, south, east, north] = boxOf([ring]);
+    const rings = floodRings(feature);
+    const [west, south, east, north] = boxOf(feature.rings);
     let best = null;
     for (let i = 1; i < 20; i++) {
       for (let j = 1; j < 20; j++) {
         const lon = west + ((east - west) * i) / 20;
         const lat = south + ((north - south) * j) / 20;
         const off = (i - 10) ** 2 + (j - 10) ** 2;
-        if ((!best || off < best.off) && inRing(ring, lon, lat)) best = { lon, lat, off };
+        if ((!best || off < best.off) && insideFlood(rings, lon, lat)) best = { lon, lat, off };
       }
     }
     if (best && areaAt([best.lon, best.lat])) {
@@ -885,10 +885,18 @@ function ageInDays(iso) {
   numbers. Nothing here is estimated: areas and shares come from the radar pipeline, counts are
   counts of what the pack holds.
 */
+function floodRings(feature) {
+  return feature.holes ? feature.rings.concat(feature.holes) : feature.rings;
+}
+
+function insideFlood(rings, lon, lat) {
+  return rings.reduce((inside, ring) => inside !== inRing(ring, lon, lat), false);
+}
+
 function computeStats(pack) {
-  const features = (pack.observation.features || []).map((feature) => ({ rings: feature.rings, box: boxOf(feature.rings) }));
+  const features = (pack.observation.features || []).map((feature) => ({ rings: floodRings(feature), box: boxOf(feature.rings) }));
   const inWater = (lon, lat) => features.some((feature) =>
-    inBox(feature.box, lon, lat) && feature.rings.some((ring) => inRing(ring, lon, lat)));
+    inBox(feature.box, lon, lat) && insideFlood(feature.rings, lon, lat));
   const shelters = pack.context.shelters || [];
   shelters.forEach((shelter) => { shelter.wet = inWater(shelter.lon, shelter.lat); });
   const wetRoads = (pack.context.roads || []).filter((road) => road.wet && road.coords.length);
@@ -1460,7 +1468,7 @@ function draw() {
   // SIGNAL: the radar's water, the only bright teal on the map. In the radar view only its edge is
   // drawn, and only over the flood-day pass it was measured from.
   if (state.layers.flood) {
-    const rings = (pack.observation.features || []).flatMap((feature) => feature.rings);
+    const rings = (pack.observation.features || []).flatMap(floodRings);
     if (lens) {
       ctx.save();
       ctx.beginPath();
@@ -1482,20 +1490,20 @@ function draw() {
         if (state.layers.photo && imagery) {
           ctx.globalCompositeOperation = "multiply";
           ctx.fillStyle = MAP.floodWash;
-          ctx.fill();
+          ctx.fill("evenodd");
           ctx.globalCompositeOperation = "source-over";
         } else {
           ctx.fillStyle = MAP.flood;
-          ctx.fill();
+          ctx.fill("evenodd");
         }
         ctx.fillStyle = hatchPattern(ratio);
-        ctx.fill();
+        ctx.fill("evenodd");
         ctx.lineWidth = 1.4 * ratio;
       } else {
         // Far out most patches are a pixel or two: solid, or the layer the instrument exists to
         // carry would vanish. The edge guarantees even the smallest patch two pixels.
         ctx.fillStyle = MAP.floodFar;
-        ctx.fill();
+        ctx.fill("evenodd");
         ctx.lineWidth = 1 * ratio;
       }
       ctx.strokeStyle = MAP.floodEdge;
@@ -1913,7 +1921,7 @@ function drawThumb(target, image, area, withWater) {
     }
   };
   if (withWater) {
-    trace(area.features.flatMap((feature) => feature.rings));
+    trace(area.features.flatMap(floodRings));
     g.lineWidth = 1.2 * ratio;
     g.strokeStyle = MAP.radarEdge;
     g.stroke();

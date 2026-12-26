@@ -141,6 +141,24 @@ test('two-device offline handoff, storage failures, migration, receipts and UI',
     await app.evaluate(async () => {
       const text = await (await fetch('../packs/feni-2024-08-21.pack.json')).text();
       openPack(text, { key: 'device' }); await cachePack(text);
+      // Interior and wet control from the same source polygon in the August 2024 Feni pack.
+      const initialView = state.view;
+      const initialFlood = state.layers.flood;
+      for (const [lon, lat, wet] of [[91.4616499, 23.12834, false], [91.46370, 23.12816, true]]) {
+        state.view = viewAt(lon, lat, 600);
+        const pixel = flood => {
+          state.layers.flood = flood;
+          draw();
+          return ctx.getImageData(canvas.width >> 1, canvas.height >> 1, 1, 1).data.join(',');
+        };
+        if ((pixel(false) !== pixel(true)) !== wet) throw Error('Feni flood shading mismatch at ' + lon);
+        await addReport('water_here');
+        const saved = await reportStore.get('reports', state.lastId);
+        if (saved.satellite.radar_saw_water !== wet) throw Error('Feni capture mismatch at ' + lon);
+        await undoLast();
+      }
+      state.view = initialView;
+      state.layers.flood = initialFlood;
       await addReport('water_here');
       if (!state.reports.length || !state.note.args.stored) throw Error('Capture not durable');
       openPanel('reports'); exportReports();

@@ -28,8 +28,9 @@ reference pack is 6.7 MB.
 | `usage` | string | One sentence: the pack needs no network once it is on the device |
 | `subset_of` | object? | Only in a smaller pack cut on a phone (Packs > Make a smaller pack): `{pack_id, fingerprint, area}` of the pack it was cut from; `area` is the upazila or `null` for the whole district. Its `observation` figures stay the original district's; its layers, `areas`, `coverage` and cropped pictures cover only what was kept |
 
-`rings` everywhere is a list of outer rings, each `[[lon, lat], ...]`. Holes are dropped; every
-area figure was measured on the full geometry before that.
+`rings` everywhere is a list of outer rings, each `[[lon, lat], ...]`. Flood features may also carry interior rings in an optional `holes` array.
+Interpret the combined flood rings using even–odd fill. Older packs contain only their stored outlines.
+Area figures are measured on the full source geometry.
 
 ## `observation`
 
@@ -51,7 +52,7 @@ From the flood run:
 Added by the builder:
 - `platform` (e.g. `"Sentinel-1A"`) and `acquisition_time_utc` (`"HH:MM"`), read from the flood
   scene id
-- `features`: `[{km2, rings}]`, one per flood patch
+- `features`: `[{km2, rings, holes?}]`, one per flood patch
 - `feature_count`
 
 ## `context`
