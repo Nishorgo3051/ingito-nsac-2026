@@ -941,8 +941,13 @@ const areaLabel = (area) => nameIn({ name: area.name, name_bn: area.name_bn });
 /* A GPS fix counts only inside the pack's box. A phone far from the district - a team still on its
    way, a demonstration in Dhaka - would otherwise answer every question about a place the pack
    knows nothing of, and drop every report there. Then the reticle is the point, and the card says so. */
+function freshFix() {
+  const age = Date.now() - state.fix?.timestamp;
+  return age >= 0 && age <= 60000;
+}
+
 function gpsHere() {
-  return Boolean(state.fix && state.pack && inBox(state.pack.coverage.bbox, state.fix.lon, state.fix.lat));
+  return Boolean(freshFix() && state.pack && inBox(state.pack.coverage.bbox, state.fix.lon, state.fix.lat));
 }
 
 /* The point everything answers about: the operator's GPS position, or the reticle. */
@@ -1533,7 +1538,7 @@ function draw() {
   if (state.layers.reports) {
     for (const report of state.reports) drawReport(report, ratio);
   }
-  if (state.fix) drawFix(ratio);
+  if (freshFix()) drawFix(ratio);
   if (lens) drawDivider(ratio, splitX);
   drawScale(ratio);
 }
@@ -1948,7 +1953,7 @@ function updateReadout() {
     : text.outside;
   // Whose position this is comes first: without a fix it is the crosshair, not the operator.
   const who = gpsHere() ? text.whoGps(num(Math.round(state.fix.accuracy || 0)))
-    : state.fix ? text.whoFar : text.whoCross;
+    : freshFix() ? text.whoFar : text.whoCross;
   // The numbers wait behind a tap on the place: who is being located is the part that matters here.
   el("r-coords").textContent = state.showCoords ? `${who} · ${point[1].toFixed(4)}, ${point[0].toFixed(4)}` : who;
 
@@ -2910,8 +2915,8 @@ function hideNote() {
 async function addReport(type) {
   if (!state.pack) return;
   if (state.panel && !wide()) closePanel();         // so the confirmation can be seen
-  const point = aim();
   const gps = gpsHere();
+  const point = gps ? [state.fix.lon, state.fix.lat] : unproject(canvas.width / 2, canvas.height / 2);
   updateReadout();                                   // so state.here names this exact point
   const report = {
     schema: 'ingito.report/1',
@@ -3108,7 +3113,7 @@ function startWatching() {
   navigator.geolocation.watchPosition(
     (position) => {
       state.fix = { lon: position.coords.longitude, lat: position.coords.latitude,
-                    accuracy: position.coords.accuracy };
+                    accuracy: position.coords.accuracy, timestamp: position.timestamp };
       updateReadout();
       draw();
     },
@@ -3649,7 +3654,7 @@ function bind() {
     if (!state.watching) startWatching();
     if (gpsHere()) {
       flyTo({ lon: state.fix.lon, lat: state.fix.lat, ppd: Math.max(state.view.ppd, 6000) });
-    } else if (state.fix) {
+    } else if (freshFix()) {
       showNote("far", {}, false);          // flying there would show an empty screen
     } else {
       // A tap that changes nothing looks like a broken button. Say what is happening instead.

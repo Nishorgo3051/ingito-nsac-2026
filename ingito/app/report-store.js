@@ -67,7 +67,8 @@
         const s = tx.objectStore('reports');
         s.get(report.id).onsuccess = e => {
           if (e.target.result && T.canonical(e.target.result) !== T.canonical(report)) return fail(Error('Report ID conflict'));
-          s.put(report);
+          if (e.target.result) return;
+          s.add(report);
           tx.objectStore('metadata').put({ id: 'owned:' + report.id, value: true });
         };
       });
@@ -97,15 +98,22 @@
     }
     async remove(id) {
       const r = await this.get('reports', id); if (!r) return;
-      const owned = await this.get('metadata', 'owned:' + id);
       const withdrawal = { schema: 'ingito.withdrawal/1', id: T.uuid(), report_id: id, report_sha256: await T.hash(r), event_key: r.event_key,
         device_id: r.device_id, at: new Date().toISOString() };
       return this.transaction(['reports', 'bundles', 'metadata'], 'readwrite', (tx, done, fail) => {
+        const metadata = tx.objectStore('metadata');
+        const owned = metadata.get('owned:' + id);
+        const current = tx.objectStore('reports').get(id);
         tx.objectStore('bundles').getAll().onsuccess = e => {
+          if (!current.result) return;
+          if (!owned.result?.value) return fail(Error('Only the originating device can withdraw a report; record a review instead'));
+          if (T.canonical(current.result) !== T.canonical(r)) return fail(Error('Report changed; review again'));
           const transferred = e.target.result.some(b => b.body?.reports.some(x => x.id === id));
-          if (transferred && !owned) return fail(Error('Only the originating device can withdraw a transferred report; record a review instead'));
-          if (transferred) tx.objectStore('metadata').put({ id: 'local-withdrawal:' + id, value: withdrawal });
-          else tx.objectStore('reports').delete(id);
+          if (transferred) metadata.put({ id: 'local-withdrawal:' + id, value: withdrawal });
+          else {
+            tx.objectStore('reports').delete(id);
+            metadata.delete('owned:' + id);
+          }
         };
       });
     }
@@ -136,7 +144,12 @@
             if (reason) { receipt.rejected.push({ report_id: String(r?.id || 'invalid'), reason }); continue; }
             records.get(r.id).onsuccess = ev => {
               const old = ev.target.result, entry = { report_id: r.id, payload_sha256: hashes.get(r.id) };
-              if (!old) { records.add(r); receipt.accepted.push(entry); }
+              if (!old) {
+                // Older versions left ownership behind after undo.
+                tx.objectStore('metadata').delete('owned:' + r.id);
+                records.add(r);
+                receipt.accepted.push(entry);
+              }
               else if (T.canonical(old) === T.canonical(r)) receipt.duplicates.push(entry);
               else receipt.rejected.push({ report_id: r.id, reason: 'conflict' });
             };

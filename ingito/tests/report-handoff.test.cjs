@@ -152,6 +152,39 @@ test('two-device offline handoff, storage failures, migration, receipts and UI',
       if (state.reports.length !== before + 1 || state.reports.find(r => r.via === 'sms').satellite !== null) throw Error('SMS regression');
       await addReport('road_cut'); const undoId = state.lastId; await undoLast();
       if (state.reports.some(r => r.id === undoId)) throw Error('Undo regression');
+      // Simulate an old installation that retained ownership after undo.
+      const T = IngitoTransfer;
+      await reportStore.put('metadata', { id: 'owned:' + undoId, value: true });
+      const remote = { ...state.reports[0], id: undoId, device_id: T.uuid() };
+      const request = { schema: 'ingito.withdrawal/1', id: T.uuid(), report_id: remote.id,
+        report_sha256: await T.hash(remote), event_key: remote.event_key,
+        device_id: remote.device_id, at: new Date().toISOString() };
+      const incoming = await T.makeBundle(remote.event_key, [remote], [request]);
+      await reportStore.importBundle(incoming.body, remote.event_key);
+      await reportStore.save(remote); // An identical retry must not confer ownership.
+      await reloadReports();
+      if (reportOwned.has(remote.id)) throw Error('Imported report inherited ownership');
+      if (!state.reports.some(r => r.id === remote.id)) throw Error('Request hid the observation');
+      await reportStore.review(remote.id, 'disputed', 'Verify with sender');
+      try {
+        await reportStore.remove(remote.id);
+        throw Error('Coordinator withdrew an imported report');
+      } catch (error) {
+        if (!error.message.includes('originating device')) throw error;
+      }
+      if ((await reportStore.prepare(remote.event_key)).body.withdrawals.length) throw Error('Request forwarded');
+      const [west, south, east, north] = state.pack.coverage.bbox;
+      state.fix = { lon: (west + east) / 2, lat: (south + north) / 2, accuracy: 15, timestamp: Date.now() };
+      if (!gpsHere()) throw Error('Fresh in-pack GPS ignored');
+      state.fix.timestamp -= 61000;
+      const crosshair = unproject(canvas.width / 2, canvas.height / 2);
+      await addReport('road_cut');
+      const staleCapture = await reportStore.get('reports', state.lastId);
+      if (staleCapture.placed !== 'crosshair' || staleCapture.accuracy_m !== null ||
+          staleCapture.lon !== Number(crosshair[0].toFixed(6)) || staleCapture.lat !== Number(crosshair[1].toFixed(6))) {
+        throw Error('Expired GPS used for capture');
+      }
+      state.fix = null;
       const originalPack = state.pack;
       state.pack = { ...state.pack, pack_id: state.pack.pack_id + '-unrelated' }; splitReports();
       if (state.reports.length) throw Error('Prefix matching regression');
