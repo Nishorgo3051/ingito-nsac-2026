@@ -24,6 +24,9 @@ Offline handoff work: PR #2, branch `codex/offline-report-handoff`.
   IndexedDB. Service-worker shell/pack caching supports offline use (`app/sw.js`).
 - No backend, accounts or automatic uploads. JSON handoff is separate from GeoJSON.
 - Exact event identity, immutable observations and separate reviews are required.
+  Road cuts warn on matched route segments. Only an explicit local closure on a
+  corroborated report excludes the matched segment in both directions. Review
+  decisions stay on this device. Clear the closure or dispute the report to reopen it.
   Saved means transaction committed; exported means prepared, not received.
 - Repeated report IDs within a bundle reject the whole import before writes.
   Receipt hashes must match committed observations. See `REPORT_FORMAT.md`.

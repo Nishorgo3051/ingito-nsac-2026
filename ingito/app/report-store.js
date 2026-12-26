@@ -109,6 +109,7 @@
           if (!owned.result?.value) return fail(Error('Only the originating device can withdraw a report; record a review instead'));
           if (T.canonical(current.result) !== T.canonical(r)) return fail(Error('Report changed; review again'));
           const transferred = e.target.result.some(b => b.body?.reports.some(x => x.id === id));
+          metadata.delete('road-closure:' + id);
           if (transferred) metadata.put({ id: 'local-withdrawal:' + id, value: withdrawal });
           else {
             tx.objectStore('reports').delete(id);
@@ -194,10 +195,22 @@
         };
       });
     }
-    async review(report_id, status, reason = '') {
+    async review(report_id, status, reason = '', segment = null) {
       if (!['pending', 'corroborated', 'disputed'].includes(status) || typeof reason !== 'string' || reason.length > 1000) throw Error('Invalid review');
-      if (!await this.get('reports', report_id)) throw Error('Unknown report');
-      await this.put('reviews', { id: T.uuid(), report_id, status, reason, at: new Date().toISOString() });
+      return this.transaction(['reports', 'reviews', 'metadata'], 'readwrite', (tx, done, fail) => {
+        const metadata = tx.objectStore('metadata');
+        const withdrawn = metadata.get('local-withdrawal:' + report_id);
+        tx.objectStore('reports').get(report_id).onsuccess = e => {
+          const report = e.target.result;
+          if (!report) return fail(Error('Unknown report'));
+          if (segment !== null && (report.type !== 'road_cut' || status !== 'corroborated' || withdrawn.result ||
+            typeof segment !== 'string' || !segment.length)) return fail(Error('Invalid road closure'));
+          tx.objectStore('reviews').add({ id: T.uuid(), report_id, status, reason, segment, at: new Date().toISOString() });
+          const id = 'road-closure:' + report_id;
+          if (segment === null) metadata.delete(id);
+          else metadata.put({ id, value: segment });
+        };
+      });
     }
   }
   root.IngitoReportStore = { open, Store, STORES };

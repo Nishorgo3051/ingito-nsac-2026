@@ -3,6 +3,8 @@
   'use strict';
   const WORDS = {
     en: {
+      closeRoad: 'Exclude this segment from routes on this device', noSegment: 'No nearby segment matched in this pack.',
+      roadCheck: 'Road cut reported. Check current conditions before confirming a closure.',
       title: 'Coordinator handoff', prepare: 'Prepare report bundle', receive: 'Choose report bundle', receipt: 'Choose receipt',
       confirm: 'Confirm import', failed: 'Could not complete the operation. Nothing is acknowledged. Check the file, event and device storage, then retry.',
       busy: 'Checking and saving…', ready: 'Prepared for handoff — not received.', imported: 'Import committed. Download the receipt to return to the sender.',
@@ -16,6 +18,8 @@
       clock: 'Device clock may be ahead', withdrawn: 'Withdrawn', unknown: 'Sender unknown', file: 'Download file', invalidWithdrawal: 'Invalid withdrawal; import blocked',
     },
     bn: {
+      closeRoad: 'এই ডিভাইসে পথ নির্ধারণের সময় রাস্তার এই অংশ বাদ দিন', noSegment: 'এই প্যাকে কাছাকাছি রাস্তার কোনো অংশ মেলেনি।',
+      roadCheck: 'রাস্তা কেটে যাওয়ার খবর আছে। বন্ধ নিশ্চিত করার আগে বর্তমান অবস্থা যাচাই করুন।',
       title: 'সমন্বয়কারীর কাছে হস্তান্তর', prepare: 'রিপোর্টের ফাইল তৈরি করুন', receive: 'রিপোর্টের ফাইল বাছুন', receipt: 'প্রাপ্তিস্বীকার বাছুন',
       confirm: 'আমদানি নিশ্চিত করুন', failed: 'কাজটি সম্পন্ন হয়নি। কোনো প্রাপ্তিস্বীকার দেওয়া হয়নি। ফাইল, ঘটনা ও স্টোরেজ পরীক্ষা করে আবার চেষ্টা করুন।',
       busy: 'পরীক্ষা ও সংরক্ষণ চলছে…', ready: 'হস্তান্তরের জন্য তৈরি — এখনও প্রাপ্তি নিশ্চিত নয়।', imported: 'আমদানি সংরক্ষিত হয়েছে। প্রেরককে ফেরত দিতে প্রাপ্তিস্বীকার নামান।',
@@ -120,8 +124,29 @@
         const label = node('label', w.review, box), select = node('select', '', label);
         ['pending', 'corroborated', 'disputed'].forEach(s => { const option = node('option', w[s], select); option.value = s; });
         select.value = reviews.filter(v => v.report_id === r.id).sort((a, b) => a.at.localeCompare(b.at)).at(-1)?.status || 'pending';
+        let closure, segment;
+        if (r.type === 'road_cut' && !withdrawn.has(r.id)) {
+          node('p', w.roadCheck + ' ' + r.at + ' · ' + r.lat + ', ' + r.lon, box);
+          segment = ctx.segmentKey?.(r);
+          if (segment) {
+            const lab = node('label', w.closeRoad + ' (' + segment + ')', box);
+            closure = node('input', '', lab);
+            closure.type = 'checkbox';
+            closure.checked = metadata.some(m => m.id === 'road-closure:' + r.id && m.value === segment);
+            const sync = () => {
+              closure.disabled = select.value !== 'corroborated';
+              if (closure.disabled) closure.checked = false;
+            };
+            select.onchange = sync;
+            sync();
+          } else node('p', w.noSegment, box);
+        }
         const reasonLabel = node('label', w.reason, box), reason = node('input', '', reasonLabel); reason.maxLength = 1000;
-        button(w.review, async () => { await store.review(r.id, select.value, reason.value); say.textContent = w.saved; }, box);
+        button(w.review, async () => {
+          await store.review(r.id, select.value, reason.value, closure?.checked ? segment : null);
+          await ctx.refresh(false);
+          say.textContent = w.saved;
+        }, box);
       }
       const unassigned = reports.filter(r => r.event_key === null);
       if (unassigned.length) node('h4', w.unassigned, host);

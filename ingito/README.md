@@ -169,8 +169,8 @@ colour, so nothing depends on telling colours apart.
   shelter line asks for a road route: the shortest route over the pack's roads and village lanes to
   a shelter outside the radar's water, using only stretches where the radar saw none; if no such
   route exists from the nearest road, the route with the least water, in red words ("you may need a
-  boat"). A road-cut report closes the stretch of road it sits on, and the route is asked again at
-  once. Drawn shelter green under a white halo, dotted where it leaves the road, red where it meets
+  boat"). A road-cut report warns on routes crossing the matched segment. A coordinator can
+  corroborate it and explicitly exclude that segment on this device. Drawn shelter green under a white halo, dotted where it leaves the road, red where it meets
   radar water. The Alerts and Area sheets also say about
   how many people live inside the radar's water, from WorldPop's 2024 population model, rounded and
   labelled as an estimate that is probably low.

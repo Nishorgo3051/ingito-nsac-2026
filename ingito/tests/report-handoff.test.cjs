@@ -208,6 +208,45 @@ test('two-device offline handoff, storage failures, migration, receipts and UI',
       if (state.reports.length) throw Error('Prefix matching regression');
       state.pack = originalPack; splitReports();
     });
+    // One imported observation on the first of two segments. Drive the real review controls.
+    const roadId = await app.evaluate(async () => {
+      const nodes = [[91.4, 23], [91.401, 23], [91.402, 23]];
+      const shelter = { lon: nodes[2][0], lat: 23, kind: 'school', name: 'Test shelter' };
+      state.network = roadNetwork({ context: { roads: [{ coords: nodes }], shelters: [shelter] } });
+      const r = { ...state.reports[0], id: IngitoTransfer.uuid(), device_id: IngitoTransfer.uuid(),
+        type: 'road_cut', lon: 91.4005, lat: 23 };
+      const bundle = await IngitoTransfer.makeBundle(r.event_key, [r]);
+      await reportStore.importBundle(bundle.body, r.event_key);
+      await reloadReports();
+      state.route = findRoute(nodes[0]);
+      if (!state.route.needsFieldCheck || findRoute(nodes[1]).needsFieldCheck) throw Error('Warning not scoped to affected route');
+      updateReadout();
+      openPanel('reports');
+      return r.id;
+    });
+    const box = app.getByRole('group', { name: roadId, exact: true });
+    const closure = box.getByRole('checkbox', { name: /Exclude this segment/ });
+    const review = box.getByRole('button', { name: 'Record review' });
+    const originalRoad = await app.evaluate(id => reportStore.get('reports', id), roadId);
+    assert.ok(await closure.isDisabled());
+    assert.match(await app.locator('#r-shelter').innerText(), /Check conditions before travel/);
+    await box.getByRole('combobox').selectOption('corroborated');
+    await review.click();
+    await app.waitForFunction(id => reportStore.all('reviews').then(rows => rows.some(r => r.report_id === id)), roadId);
+    assert.ok(await app.evaluate(() => state.route.needsFieldCheck && state.route.path.length === 3));
+    await closure.check();
+    await review.click();
+    await app.waitForFunction(() => state.route.none === 'cut');
+    assert.ok(await app.evaluate(() => {
+      const { closed } = reportedRoadLinks(state.network);
+      return closed.size === 2 && closed.has(state.network.links[0][0]) &&
+        closed.has(state.network.links[1].find(link => link.to === 0)) && Boolean(findRoute(state.network.nodes[1]).path);
+    }));
+    await box.getByRole('combobox').selectOption('disputed');
+    assert.ok(await closure.isDisabled());
+    await review.click();
+    await app.waitForFunction(() => state.route.needsFieldCheck && state.route.path.length === 3);
+    assert.deepEqual(await app.evaluate(id => reportStore.get('reports', id), roadId), originalRoad);
     await app.waitForFunction(() => navigator.serviceWorker.controller !== null);
     await a.setOffline(true); await app.reload();
     await app.waitForFunction(() => state.pack && state.reports.length > 0);

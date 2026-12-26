@@ -41,7 +41,7 @@ const DELETE_ALL_DISARM_MS = 5000;
 const GROUND_NEAR_M = 300;            // field reports this close count as "here" in the readout
 const NEAR_PLACE_M = 4000;            // a village this close names where the reticle is
 const ROUTE_REACH_M = 1000;           // a route starts or ends at most this far from a road in the pack
-const CUT_NEAR_M = 30;                // a road-cut report this close to a road closes the stretch it is on
+const CUT_NEAR_M = 30;                // maximum distance for associating a report with a road segment
 // ponytail: a calibration knob, not a measurement. With no dry route, 1 m through radar water
 // costs as much as this many metres of road; raise it if routes take water to save a short detour.
 const WATER_PENALTY = 20;
@@ -161,8 +161,9 @@ const STRINGS = {
     routeWetNote: (kind, name) => `To the ${kind} (unverified)${name ? ` ${name}` : ""}. Every route from the nearest road crosses radar water: you may need a boat. Tap to remove.`,
     routeNoRoad: (dist) => `No road in this pack within ${dist} of here`,
     routeNoLink: "No road in this pack links here to a shelter outside radar water",
-    routeCut: "Every road from here to a shelter passes a road reported cut",
-    routeCutsOut: "Roads reported cut are left out. ",
+    routeCut: "No route found with reviewed closures applied",
+    routeCutsOut: "Locally confirmed closures are excluded. ",
+    routeCheck: "A road cut was reported along this route. Check conditions before travel.",
     routeClear: "Tap to remove.",
     peopleIn: (n) => ` WorldPop's model puts about ${n} people inside that water.`,
     peopleNote: (year) => `People figures are WorldPop's ${year} model of where people live, in 100 m squares: an estimate, not a headcount. Radar misses water between houses, so they are probably low.`,
@@ -348,8 +349,9 @@ const STRINGS = {
     routeWetNote: (kind, name) => `গন্তব্য: ${kind} (যাচাই হয়নি)${name ? ` ${name}` : ""}। সবচেয়ে কাছের রাস্তা থেকে প্রতিটি পথই রাডারে দেখা পানি পার হয়: নৌকা লাগতে পারে। সরাতে চাপুন।`,
     routeNoRoad: (dist) => `এখান থেকে ${dist}-এর মধ্যে এই প্যাকে কোনো রাস্তা নেই`,
     routeNoLink: "এই প্যাকের কোনো রাস্তা এখান থেকে রাডারে দেখা পানির বাইরের কোনো আশ্রয়ে যায় না",
-    routeCut: "এখান থেকে আশ্রয়ে যাওয়ার প্রতিটি পথেই রিপোর্টে বন্ধ বলা রাস্তা পড়ে",
-    routeCutsOut: "রিপোর্টে বন্ধ বলা রাস্তাগুলো বাদ দেওয়া হয়েছে। ",
+    routeCut: "যাচাই করে বন্ধ রাখা রাস্তা বাদ দিয়ে কোনো পথ পাওয়া যায়নি",
+    routeCutsOut: "স্থানীয়ভাবে বন্ধ বলে নিশ্চিত করা রাস্তা বাদ দেওয়া হয়েছে। ",
+    routeCheck: "এই পথে রাস্তা কেটে যাওয়ার খবর আছে। রওনা দেওয়ার আগে খোঁজ নিন।",
     routeClear: "সরাতে চাপুন।",
     peopleIn: (n) => ` WorldPop-এর মডেল অনুযায়ী ওই পানির ভেতরে প্রায় ${n} মানুষের বাস।`,
     peopleNote: (year) => `মানুষের সংখ্যাগুলো WorldPop-এর ${year} সালের মডেল: ১০০ মিটারের ঘরে ঘরে মানুষ কোথায় থাকে তার আনুমানিক হিসাব, মাথা গুনে নয়। ঘরবাড়ির ফাঁকের পানি রাডারে ধরা পড়ে না, তাই আসল সংখ্যা সম্ভবত বেশি।`,
@@ -597,6 +599,7 @@ const reportDrafts = new Map();
 let reportWithdrawn = new Set();
 let reportTransferred = new Set();
 let reportOwned = new Set();
+let roadClosures = new Map();
 async function loadReports() {
   try {
     reportStore = await IngitoReportStore.open();
@@ -612,6 +615,7 @@ async function loadReports() {
 async function reloadReports() {
   reportAll = await reportStore.all('reports');
   const metadata = await reportStore.all('metadata');
+  roadClosures = new Map(metadata.filter(r => r.id.startsWith('road-closure:')).map(r => [r.id.slice('road-closure:'.length), r.value]));
   reportWithdrawn = new Set(metadata.filter(r => r.id.startsWith('local-withdrawal:')).map(r => r.value.report_id));
   reportOwned = new Set(metadata.filter(r => r.id.startsWith('owned:')).map(r => r.id.slice(6)));
   reportTransferred = new Set((await reportStore.all('bundles')).flatMap(b => b.body.reports.map(r => r.id)));
@@ -1097,26 +1101,30 @@ function roadNetwork(pack) {
   return { nodes, links, ends, around, nearest, start: (point) => nearest(point, (id) => served.has(piece[id])) };
 }
 
-/* The stretches road-cut reports close: for each, the one stretch of road it sits on, both ways.
-   Only that stretch: a person at the cut can still go back the way they came. Someone who saw the
-   road cut knows more than the radar did, so no route is sent through it. */
-function closedLinks(network) {
-  const closed = new Set();
+function nearestReportedSegment(network, report) {
+  const point = [report.lon, report.lat];
+  let best = null;
+  for (const id of network.around(point)) {
+    for (const link of network.links[id]) {
+      const m = toSegmentM(point, network.nodes[id], network.nodes[link.to]);
+      if (m <= CUT_NEAR_M && (!best || m < best.m)) best = { id, to: link.to, m };
+    }
+  }
+  if (best) best.key = [network.nodes[best.id].join(','), network.nodes[best.to].join(',')].sort().join(' / ');
+  return best;
+}
+
+function reportedRoadLinks(network) {
+  const closed = new Set(), warnings = new Set();
   for (const report of state.reports) {
     if (report.type !== "road_cut") continue;
-    const point = [report.lon, report.lat];
-    let best = null;
-    for (const id of network.around(point)) {
-      for (const link of network.links[id]) {
-        const m = toSegmentM(point, network.nodes[id], network.nodes[link.to]);
-        if (m <= CUT_NEAR_M && (!best || m < best.m)) best = { id, link, m };
-      }
-    }
-    if (!best) continue;
-    closed.add(best.link);
-    for (const back of network.links[best.link.to]) if (back.to === best.id) closed.add(back);
+    const segment = nearestReportedSegment(network, report);
+    if (!segment) continue;
+    const links = roadClosures.get(report.id) === segment.key ? closed : warnings;
+    for (const link of network.links[segment.id]) if (link.to === segment.to) links.add(link);
+    for (const link of network.links[segment.to]) if (link.to === segment.id) links.add(link);
   }
-  return closed;
+  return { closed, warnings };
 }
 
 /* A binary min-heap of [cost, node]: the whole of the priority queue the search needs. */
@@ -1176,27 +1184,29 @@ function findRoute(from) {
   const network = state.network || (state.network = roadNetwork(state.pack));
   const start = network.start(from);
   if (!start) return { from, none: network.nearest(from) ? "link" : "road" };
-  const closed = closedLinks(network);
+  const { closed, warnings } = reportedRoadLinks(network);
   const open = (cost) => (link) => (closed.has(link) ? Infinity : cost(link));
   // Only stretches where the radar saw no water; failing that, the least water.
   const dry = nearestShelter(network, start, open((link) => (link.wet > 0 ? Infinity : link.m)));
   const found = dry || nearestShelter(network, start, open((link) => link.m + WATER_PENALTY * link.wet));
-  if (!found) return { from, none: "cut" };
+  if (!found) return { from, none: closed.size ? "cut" : "link" };
   // Walk back from the shelter's road point. The two ends off the road count in the distance;
   // radar water on them does not, because no road is known there to measure it along.
   const path = [network.nodes[found.at]];
   const wetSteps = [];                             // stretches with radar water, drawn red on the route
   let metres = start.m + found.m;
+  let needsFieldCheck = false;
   let wet = 0;
   for (let at = found.at; at !== start.id; at = found.via[at].from) {
     const { from: back, link } = found.via[at];
+    if (warnings.has(link)) needsFieldCheck = true;
     metres += link.m;
     wet += link.wet;
     if (link.wet > 0) wetSteps.push([network.nodes[back], network.nodes[at]]);
     path.push(network.nodes[back]);
   }
   return { from, path: path.reverse(), wetSteps, shelter: found.shelter, metres, wet,
-           dry: Boolean(dry), cuts: closed.size > 0 };
+           dry: Boolean(dry), cuts: closed.size > 0, needsFieldCheck };
 }
 
 /* What the card says about the route: its length, and whether it meets radar water. */
@@ -2005,6 +2015,11 @@ function updateReadout() {
                               text.kinds[nearest.shelter.kind] || nearest.shelter.kind, nameIn(nearest.shelter)))}` +
       `<small>${text.shelterClear}</small>`
     : esc(text.noShelter);
+  if ((state.route || guess)?.needsFieldCheck) {
+    const warning = document.createElement("small");
+    warning.textContent = text.routeCheck;
+    row.prepend(warning);
+  }
   el("btn-route").setAttribute("aria-pressed", String(Boolean(state.route)));
 
   el("sheet").hidden = false;
@@ -2780,7 +2795,8 @@ function renderReports() {
   IngitoReportUI.render(handoff, {
     lang: state.lang, store: reportStore, event: IngitoTransfer.eventKey(state.pack),
     drafts: reportDrafts, error: reportStorageError,
-    retry: saveReportDurably, refresh: async (render = true) => { await reloadReports(); if (render) afterReportsChanged(); else { updateCounts(); draw(); } },
+    segmentKey: report => nearestReportedSegment(state.network || (state.network = roadNetwork(state.pack)), report)?.key,
+    retry: saveReportDurably, refresh: async (render = true) => { await reloadReports(); afterReportsChanged(render); },
   });
 }
 
@@ -2880,13 +2896,12 @@ function updateCounts() {
   badge.hidden = !state.reports.length;
 }
 
-function afterReportsChanged() {
-  // A road cut reported, or taken back, changes which roads a route may use: ask again from the same point.
+function afterReportsChanged(render = true) {
   if (state.route) state.route = findRoute(state.route.from);
   updateCounts();
   updateReadout();
   draw();
-  if (["reports", "layers", "area"].includes(state.panel)) refreshPanel();
+  if (render && ["reports", "layers", "area"].includes(state.panel)) refreshPanel();
 }
 
 /* The box above the report buttons. It is a state, not a toast: nothing times out, so an operator
