@@ -32,7 +32,8 @@ from rasterio.transform import Affine
 from rasterio.warp import Resampling, reproject, transform_bounds
 from rasterio.windows import Window, from_bounds
 from shapely import contains_xy
-from shapely.geometry import Polygon, shape
+from shapely import build_area
+from shapely.geometry import MultiLineString, Polygon, shape
 from shapely.ops import unary_union
 
 HERE = Path(__file__).resolve().parent
@@ -97,7 +98,7 @@ def rainfall(aoi, gpm_dir, checked):
 def population(pack, raster, year):
     """fetch_population.py's method, on the pack's own flood polygons and upazila outlines."""
     obs, areas = pack["observation"], pack["areas"]
-    polys = [Polygon(f["rings"][0], f["rings"][1:]) for f in obs["features"]]
+    polys = [build_area(MultiLineString(f["rings"] + f.get("holes", []))) for f in obs["features"]]
     parts = [Polygon(a["rings"][0], a["rings"][1:]) for a in areas]
     west, south, east, north = unary_union(parts).bounds
     with rasterio.open(raster) as src:

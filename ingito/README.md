@@ -169,8 +169,8 @@ colour, so nothing depends on telling colours apart.
   shelter line asks for a road route: the shortest route over the pack's roads and village lanes to
   a shelter outside the radar's water, using only stretches where the radar saw none; if no such
   route exists from the nearest road, the route with the least water, in red words ("you may need a
-  boat"). A road-cut report closes the stretch of road it sits on, and the route is asked again at
-  once. Drawn shelter green under a white halo, dotted where it leaves the road, red where it meets
+  boat"). A road-cut report warns on routes crossing the matched segment. A coordinator can
+  corroborate it and explicitly exclude that segment on this device. Drawn shelter green under a white halo, dotted where it leaves the road, red where it meets
   radar water. The Alerts and Area sheets also say about
   how many people live inside the radar's water, from WorldPop's 2024 population model, rounded and
   labelled as an estimate that is probably low.
@@ -268,6 +268,20 @@ pipeline: it has been run against real NISAR L2 GCOV granules (south Chattogram,
 19.9 GB of files streamed down to the district window). It is an **extension**, clearly labelled,
 and the demonstration above does not depend on it. The sensor name is metadata in the pack, so the
 same instrument displays either source without a line of code changing.
+
+## Offline report handoff
+
+Reports now use transactional IndexedDB storage. In Reports, prepare a report
+bundle, transfer it to the coordinator, preview and confirm its import, then
+return the generated receipt. Exporting alone does not mean received. Existing
+GeoJSON and SMS export remain available. Legacy reports require explicit event
+assignment; the original localStorage value is retained for recovery.
+
+Unsaved drafts offer retry and JSON export. Keep the page open until saved or
+exported. Browser data can be evicted or cleared: keep bundles and receipts on a
+second device. There is no automatic upload and receipts are not authenticated
+signatures. See [REPORT_FORMAT.md](REPORT_FORMAT.md) for contracts, limits,
+withdrawal semantics, recovery and test instructions.
 
 ## Attribution
 

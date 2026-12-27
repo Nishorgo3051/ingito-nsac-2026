@@ -181,10 +181,7 @@ def rings_of(geometry):
     """
     Outer rings only, rounded, as plain coordinate lists.
 
-    Holes are dropped deliberately. A hole in a flood patch is a dry island a few pixels across;
-    drawing it costs bytes and screen pixels and changes no decision a responder makes. Every area
-    figure in the provenance block was computed from the full geometry BEFORE this simplification,
-    so the reported numbers are unaffected by it.
+    Flood features carry interior rings separately. Areas are measured on the source geometry.
     """
     parts = geometry.geoms if geometry.geom_type.startswith("Multi") else [geometry]
     rings = []
@@ -332,7 +329,13 @@ def observation_block():
     for geometry, km2 in zip(patches.geometry, patches.area_km2):
         rings = rings_of(geometry)
         if rings:
-            features.append({"km2": round(float(km2), 3), "rings": rings})
+            feature = {"km2": round(float(km2), 3), "rings": rings}
+            parts = geometry.geoms if geometry.geom_type == "MultiPolygon" else [geometry]
+            holes = [[[round(x, PLACES), round(y, PLACES)] for x, y in ring.coords]
+                     for part in parts for ring in part.interiors]
+            if holes:
+                feature["holes"] = holes
+            features.append(feature)
 
     block = dict(provenance)                 # provenance travels verbatim, nothing rewritten
     # When the satellite passed, read from the scene name (S1A_..._20240821T120442_...), so the
