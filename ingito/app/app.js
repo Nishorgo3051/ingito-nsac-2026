@@ -2637,8 +2637,8 @@ function renderPacks() {
   el("pack-other").addEventListener("change", (event) =>
     openPackFile(event.target.files[0], packsSay));
   el("pack-full")?.addEventListener("click", async () => {
-    openPack(EMBEDDED_TEXT, { key: "embedded" });
-    if (await cachePack(EMBEDDED_TEXT)) state.source.key = "embeddedKept";
+    try { await openAndKeepPack(EMBEDDED_TEXT, { key: "embedded" }, "embeddedKept"); }
+    catch (error) { packsSay(S().notPack(error.message)); }
   });
   el("cut-save").addEventListener("click", (event) =>
     framedStop(event, packsSay) || saveFile(state.cutText, `${cut.pack_id}.pack.json`));
@@ -3230,7 +3230,7 @@ function picture(src) {
   return image;
 }
 
-function openPack(text, source) {
+function openPack(text, source, expectedId) {
   const switching = Boolean(state.pack);           // a pack was open: the new one is shown whole
   let pack;
   try {
@@ -3245,6 +3245,14 @@ function openPack(text, source) {
   // anything on screen changes, rather than half-opening and breaking the map.
   const missing = ["observation", "context", "coverage", "terrain", "hazard"].filter((key) => !pack[key]);
   if (missing.length) throw new Error(`the pack has no ${missing.join(", ")}`);
+  if (typeof pack.pack_id !== "string" || !pack.pack_id.trim() || (expectedId && pack.pack_id !== expectedId)) {
+    throw new Error("invalid or unexpected pack ID");
+  }
+  const box = pack.coverage.bbox;
+  if (!Array.isArray(box) || box.length !== 4 || !box.every(Number.isFinite) ||
+      box[0] < -180 || box[2] > 180 || box[1] < -90 || box[3] > 90 || box[0] >= box[2] || box[1] >= box[3]) {
+    throw new Error("invalid coverage bounds");
+  }
   // Lanes are unpacked out of sight of JSON, so a pack saved or cut on this phone keeps them packed.
   for (const lane of pack.context.lanes || []) {
     const coords = unpackLine(lane.line);
@@ -3369,8 +3377,25 @@ function renderGate() {
     button.addEventListener("click", () => getPack(button, el("progress"))));
 }
 
-/* Download a listed pack, store it, open it: from the first screen, or from the Packs sheet when the
-   page already holds a pack. The byte count shows in `out`, beside the button that was pressed. */
+/* Open the candidate before replacing the offline copy. Restore the displayed map
+   if a later part of opening the candidate fails after assigning state.pack. */
+async function openAndKeepPack(text, source, storedKey, expectedId) {
+  const previous = state.pack, previousText = state.packText, previousSource = state.source;
+  try {
+    openPack(text, source, expectedId);
+  } catch (error) {
+    if (previous && state.pack !== previous) openPack(previousText, previousSource);
+    throw error;
+  }
+  const kept = await cachePack(text);
+  if (kept) {
+    source.key = storedKey;
+    source.kept = true;
+    if (state.source === source && state.panel) refreshPanel();
+  }
+  return kept;
+}
+
 async function getPack(button, out) {
   button.disabled = true;
   out.textContent = S().starting;
@@ -3385,11 +3410,10 @@ async function getPack(button, out) {
     if (fresh) packText = await downloadText(button.dataset.pack, Number(button.dataset.bytes), out);
     // The index records each pack's file code: a download that does not match it is refused, never stored.
     const code = await fingerprintOf(packText);
-    if (want && code && code !== want) throw new Error(S().codeMismatch(code, want));
+    if (want && code !== want) throw new Error(S().codeMismatch(code || "?", want));
     out.textContent = S().storing;
-    const kept = await cachePack(packText);
+    const kept = await openAndKeepPack(packText, { key: "downloadedNotStored" }, "device", button.dataset.id);
     if (fresh) await keepCopy(button.dataset.pack, packText);
-    openPack(packText, { key: kept ? "device" : "downloadedNotStored" });
     out.textContent = kept ? "" : S().refusedStorage;
     if (!state.watching) startWatching();
   } catch (error) {
@@ -3462,12 +3486,17 @@ async function boot() {
   // Packs. Only a page with no pack of its own starts on the choice of packs.
   if (EMBEDDED_TEXT) {
     try {
-      const kept = await cachePack(EMBEDDED_TEXT);
-      openPack(EMBEDDED_TEXT, { key: kept ? "embeddedKept" : "embedded" });
+      await openAndKeepPack(EMBEDDED_TEXT, { key: "embedded" }, "embeddedKept");
       startWatching();
       return;
     } catch (error) {
-      /* fall through to the gate and let the operator open a file */
+      if (stored && superseded(stored)) {
+        try {
+          openPack(stored, { key: "device" });
+          startWatching();
+          return;
+        } catch { /* neither copy opened; the operator can choose a file */ }
+      }
     }
   }
 
@@ -3484,10 +3513,9 @@ async function openPackFile(file, say) {
   say(S().reading(file.name));
   try {
     const text = await file.text();
-    openPack(text, { key: "file", file: file.name, kept: false });
-    state.source.kept = await cachePack(text);
+    const kept = await openAndKeepPack(text, { key: "file", file: file.name, kept: false }, "file");
     if (!state.watching) startWatching();
-    say("");
+    say(kept ? "" : S().refusedStorage);
   } catch (error) {
     say(S().notPack(error.message));
   }

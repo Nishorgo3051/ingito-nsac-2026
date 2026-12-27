@@ -3,6 +3,7 @@
   'use strict';
   const WORDS = {
     en: {
+      confirmedAt: 'Last confirmed on this device', confirmAgain: 'To reconfirm, check current road conditions, leave the box checked and record the review.',
       closeRoad: 'Exclude this segment from routes on this device', noSegment: 'No nearby segment matched in this pack.',
       roadCheck: 'Road cut reported. Check current conditions before confirming a closure.',
       title: 'Coordinator handoff', prepare: 'Prepare report bundle', receive: 'Choose report bundle', receipt: 'Choose receipt',
@@ -18,6 +19,7 @@
       clock: 'Device clock may be ahead', withdrawn: 'Withdrawn', unknown: 'Sender unknown', file: 'Download file', invalidWithdrawal: 'Invalid withdrawal; import blocked',
     },
     bn: {
+      confirmedAt: 'এই ডিভাইসে সর্বশেষ নিশ্চিত করা হয়েছে', confirmAgain: 'আবার নিশ্চিত করতে রাস্তার বর্তমান অবস্থা যাচাই করুন, টিক চিহ্ন রেখে পর্যালোচনা সংরক্ষণ করুন।',
       closeRoad: 'এই ডিভাইসে পথ নির্ধারণের সময় রাস্তার এই অংশ বাদ দিন', noSegment: 'এই প্যাকে কাছাকাছি রাস্তার কোনো অংশ মেলেনি।',
       roadCheck: 'রাস্তা কেটে যাওয়ার খবর আছে। বন্ধ নিশ্চিত করার আগে বর্তমান অবস্থা যাচাই করুন।',
       title: 'সমন্বয়কারীর কাছে হস্তান্তর', prepare: 'রিপোর্টের ফাইল তৈরি করুন', receive: 'রিপোর্টের ফাইল বাছুন', receipt: 'প্রাপ্তিস্বীকার বাছুন',
@@ -123,8 +125,18 @@
         if (T.clockSuspect(r)) node('p', w.clock, box);
         const label = node('label', w.review, box), select = node('select', '', label);
         ['pending', 'corroborated', 'disputed'].forEach(s => { const option = node('option', w[s], select); option.value = s; });
-        select.value = reviews.filter(v => v.report_id === r.id).sort((a, b) => a.at.localeCompare(b.at)).at(-1)?.status || 'pending';
-        let closure, segment;
+        const history = reviews.filter(v => v.report_id === r.id).sort((a, b) => a.at.localeCompare(b.at));
+        select.value = history.at(-1)?.status || 'pending';
+        let closure, segment, confirmation;
+        function showConfirmation(at) {
+          if (!confirmation) return;
+          confirmation.hidden = !at;
+          if (!at) return;
+          confirmation.textContent = w.confirmedAt + ': ';
+          const time = node('time', new Date(at).toLocaleString(ctx.lang, { timeZoneName: 'short' }), confirmation);
+          time.dateTime = at;
+          confirmation.append('. ' + w.confirmAgain);
+        }
         if (r.type === 'road_cut' && !withdrawn.has(r.id)) {
           node('p', w.roadCheck + ' ' + r.at + ' · ' + r.lat + ', ' + r.lon, box);
           segment = ctx.segmentKey?.(r);
@@ -132,7 +144,11 @@
             const lab = node('label', w.closeRoad + ' (' + segment + ')', box);
             closure = node('input', '', lab);
             closure.type = 'checkbox';
-            closure.checked = metadata.some(m => m.id === 'road-closure:' + r.id && m.value === segment);
+            const saved = metadata.find(m => m.id === 'road-closure:' + r.id && m.value === segment);
+            closure.checked = Boolean(saved);
+            if (saved) select.value = 'corroborated';
+            confirmation = node('p', '', box);
+            showConfirmation(saved && (saved.at || history.filter(v => v.segment === segment).at(-1)?.at));
             const sync = () => {
               closure.disabled = select.value !== 'corroborated';
               if (closure.disabled) closure.checked = false;
@@ -143,7 +159,9 @@
         }
         const reasonLabel = node('label', w.reason, box), reason = node('input', '', reasonLabel); reason.maxLength = 1000;
         button(w.review, async () => {
-          await store.review(r.id, select.value, reason.value, closure?.checked ? segment : null);
+          const chosen = closure?.checked ? segment : null;
+          const at = await store.review(r.id, select.value, reason.value, chosen);
+          showConfirmation(chosen && at);
           await ctx.refresh(false);
           say.textContent = w.saved;
         }, box);

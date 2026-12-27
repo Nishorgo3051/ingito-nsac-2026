@@ -205,10 +205,12 @@
           if (!report) return fail(Error('Unknown report'));
           if (segment !== null && (report.type !== 'road_cut' || status !== 'corroborated' || withdrawn.result ||
             typeof segment !== 'string' || !segment.length)) return fail(Error('Invalid road closure'));
-          tx.objectStore('reviews').add({ id: T.uuid(), report_id, status, reason, segment, at: new Date().toISOString() });
+          const at = new Date().toISOString();
+          tx.objectStore('reviews').add({ id: T.uuid(), report_id, status, reason, segment, at });
           const id = 'road-closure:' + report_id;
           if (segment === null) metadata.delete(id);
-          else metadata.put({ id, value: segment });
+          else metadata.put({ id, value: segment, at });
+          done(at);
         };
       });
     }

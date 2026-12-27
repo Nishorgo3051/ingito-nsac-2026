@@ -208,6 +208,22 @@ test('two-device offline handoff, storage failures, migration, receipts and UI',
       if (state.reports.length) throw Error('Prefix matching regression');
       state.pack = originalPack; splitReports();
     });
+    // The index fingerprint describes these bytes correctly, but the candidate map is invalid.
+    await app.evaluate(async () => {
+      const previous = await cachedPack(), id = state.pack.pack_id;
+      const damaged = JSON.stringify({ ...JSON.parse(previous), coverage: { bbox: [91, 23, 90, 22] } });
+      const url = new URL('invalid-update.pack.json', location.href).href;
+      await keepCopy(url, previous);
+      const download = downloadText;
+      try {
+        downloadText = async () => damaged;
+        const button = document.createElement('button'), out = document.createElement('p');
+        Object.assign(button.dataset, { pack: url, id, code: await fingerprintOf(damaged) });
+        await getPack(button, out);
+        if (button.disabled || !out.textContent.includes('coverage') || state.packText !== previous ||
+            await cachedPack() !== previous || await storedCopy(url) !== previous) throw Error('Bad update replaced usable pack');
+      } finally { downloadText = download; }
+    });
     // One imported observation on the first of two segments. Drive the real review controls.
     const roadId = await app.evaluate(async () => {
       const nodes = [[91.4, 23], [91.401, 23], [91.402, 23]];
@@ -237,6 +253,20 @@ test('two-device offline handoff, storage failures, migration, receipts and UI',
     await closure.check();
     await review.click();
     await app.waitForFunction(() => state.route.none === 'cut');
+    await a.setOffline(true);
+    await app.evaluate(() => openPanel('reports'));
+    const stamp = box.locator('time');
+    await stamp.waitFor();
+    const firstConfirmation = await stamp.getAttribute('datetime');
+    assert.ok(Number.isFinite(Date.parse(firstConfirmation)));
+    await review.click();
+    await app.waitForFunction(({ id, first }) => {
+      const field = [...document.querySelectorAll('fieldset')].find(f => f.querySelector('legend')?.textContent === id);
+      return Date.parse(field?.querySelector('time')?.dateTime) > Date.parse(first);
+    }, { id: roadId, first: firstConfirmation });
+    const savedConfirmation = await stamp.getAttribute('datetime');
+    await app.evaluate(() => openPanel('reports'));
+    assert.equal(await stamp.getAttribute('datetime'), savedConfirmation);
     assert.ok(await app.evaluate(() => {
       const { closed } = reportedRoadLinks(state.network);
       return closed.size === 2 && closed.has(state.network.links[0][0]) &&
@@ -246,10 +276,16 @@ test('two-device offline handoff, storage failures, migration, receipts and UI',
     assert.ok(await closure.isDisabled());
     await review.click();
     await app.waitForFunction(() => state.route.needsFieldCheck && state.route.path.length === 3);
+    assert.equal(await stamp.isVisible(), false);
     assert.deepEqual(await app.evaluate(id => reportStore.get('reports', id), roadId), originalRoad);
     await app.waitForFunction(() => navigator.serviceWorker.controller !== null);
-    await a.setOffline(true); await app.reload();
+    // A broken newer embedded build must also fall back to the last usable pack on offline boot.
+    await app.addInitScript(() => { globalThis.INGITO_PACK_TEXT = JSON.stringify({
+      pack_id: 'feni-2024-08-21', built_at: '2099-01-01', format: 'ingito.pack/1'
+    }); });
+    await app.reload();
     await app.waitForFunction(() => state.pack && state.reports.length > 0);
+    assert.ok(await app.evaluate(async () => state.pack.pack_id === 'feni-2024-08-21' && state.packText === await cachedPack()));
     const result = await app.evaluate(async () => {
       const count = state.reports.length; await undoLast();
       const original = reportStore.save; reportStore.save = async () => { throw Error('simulated storage denial'); };

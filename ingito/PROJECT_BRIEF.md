@@ -27,6 +27,8 @@ Offline handoff work: PR #2, branch `codex/offline-report-handoff`.
   Road cuts warn on matched route segments. Only an explicit local closure on a
   corroborated report excludes the matched segment in both directions. Review
   decisions stay on this device. Clear the closure or dispute the report to reopen it.
+  Reports shows the last confirmation time from the device clock. Recording the
+  checked closure again refreshes it. A field review interval is still undecided.
   Saved means transaction committed; exported means prepared, not received.
 - Repeated report IDs within a bundle reject the whole import before writes.
   Receipt hashes must match committed observations. See `REPORT_FORMAT.md`.
@@ -38,6 +40,8 @@ Offline handoff work: PR #2, branch `codex/offline-report-handoff`.
 - Receipts are unauthenticated acknowledgements, not signatures.
 - Browser storage can be cleared or evicted; unsaved drafts are lost on page close.
   Keep transferred copies outside the originating browser.
+- Pack updates must open successfully before replacing the offline copy. On
+  startup, a rejected embedded update falls back to the previous usable pack.
 - Stale location/data handling, geographic interpretation and route-related claims
   still need targeted validation before public flood-response use.
 - Automated desktop tests do not establish Android field reliability, source-data
