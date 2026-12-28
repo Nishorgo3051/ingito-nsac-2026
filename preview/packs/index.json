@@ -1,0 +1,28 @@
+{
+  "packs": [
+    {
+      "file": "feni-2024-08-21.pack.json",
+      "pack_id": "feni-2024-08-21",
+      "name": "Feni district flood",
+      "hazard": "flood",
+      "sensor": "Sentinel-1",
+      "acquisition_date": "2024-08-21",
+      "area_km2": 929.5,
+      "size_mb": 6.7,
+      "sha256": "8b1dd5962fcd867a599def90b1796f996fd4f0e0510a83af1704e29c526591f4",
+      "fingerprint": "8B1D-D596"
+    },
+    {
+      "file": "south_chattogram-2026-07-12.pack.json",
+      "pack_id": "south_chattogram-2026-07-12",
+      "name": "South Chattogram NISAR observation",
+      "hazard": "flood",
+      "sensor": "NISAR",
+      "acquisition_date": "2026-07-12",
+      "area_km2": 1098.9,
+      "size_mb": 4.9,
+      "sha256": "b9b11205c986d913c9ebbf12a775dacbbd615b111dba485172b20d912d9a0e27",
+      "fingerprint": "B9B1-1205"
+    }
+  ]
+}
