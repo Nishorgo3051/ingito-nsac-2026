@@ -126,7 +126,7 @@ const STRINGS = {
     alerts: "Alerts", area: "Area", reports: "Reports", source: "Source", layers: "Layers",
     more: "More", sharePack: "Share pack",
     locate: "Show where I am", lens: "Before / After", zoomIn: "Zoom in", zoomOut: "Zoom out",
-    toDark: "Switch to dark mode", toLight: "Switch to light mode",
+    darkMode: "Dark mode", toDark: "Switch to dark mode", toLight: "Switch to light mode",
     search: "Search a place", searchAria: "Search the places in this pack",
     noResults: "No place by that name in this pack",
     gateTitle: "Satellite flood map that works with no signal",
@@ -310,7 +310,7 @@ const STRINGS = {
     alerts: "সতর্কতা", area: "এলাকা", reports: "রিপোর্ট", source: "তথ্যসূত্র", layers: "লেয়ার",
     more: "আরও", sharePack: "প্যাক শেয়ার করুন",
     locate: "আমি কোথায় দেখান", lens: "আগে / পরে", zoomIn: "কাছে আনুন", zoomOut: "দূরে নিন",
-    toDark: "অন্ধকার মোডে যান", toLight: "আলো মোডে যান",
+    darkMode: "অন্ধকার মোড", toDark: "অন্ধকার মোডে যান", toLight: "আলো মোডে যান",
     search: "জায়গার নাম লিখুন", searchAria: "এই প্যাকের জায়গা খুঁজুন",
     noResults: "এই নামে কোনো জায়গা এই প্যাকে নেই",
     gateTitle: "নেটওয়ার্ক ছাড়াই চলে এমন স্যাটেলাইট বন্যা-মানচিত্র",
@@ -2628,7 +2628,7 @@ const MORE = {
     state.theme = state.theme === "dark" ? "light" : "dark";
     remember(THEME_KEY, state.theme);
     applyTheme();
-    refreshPanel();
+    if (state.panel === "more") renderMore();
   },
 };
 
@@ -3109,6 +3109,7 @@ function status() {
 
 function applyTheme() {
   document.documentElement.dataset.theme = state.theme;
+  el("theme-toggle").setAttribute("aria-pressed", String(state.theme === "dark"));
 }
 
 /* Switching language rewrites every word on screen, the open sheet, the note box and the map's
@@ -3432,6 +3433,7 @@ async function openPackFile(file, say) {
   Past the edge of the pack the map resists, more the further it goes, so it cannot be lost.
 */
 function bind() {
+  el("theme-toggle").addEventListener("click", MORE.theme);
   const pointers = new Map();
   let gesture = null;
   let fling = 0;                       // the frame request of a flick still moving, 0 when still
