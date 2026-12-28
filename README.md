@@ -6,6 +6,12 @@ We built INGITO to let field teams carry a flood map on a phone when they lose s
 
 [Try the field reporting preview](https://nishorgo3051.github.io/ingito-nsac-2026/preview/app/) for offline report handoff, receipts and road-closure review. It saves test reports separately on your device.
 
+**[Watch the 55-second walkthrough](https://nishorgo3051.github.io/ingito-nsac-2026/docs/demo/ingito.webm)**
+
+<a href="https://nishorgo3051.github.io/ingito-nsac-2026/docs/demo/ingito.webm"><img src="docs/demo/preview.jpg" width="220" alt="Play the INGITO walkthrough showing the Feni flood map and field report controls"></a>
+
+The field reporting preview shows how to download the Feni map, compare radar images offline and prepare a sample water report for handover.
+
 On Android, open the link in Chrome and use its menu to install the app or add a home-screen shortcut. While connected, tap **Download this pack** to save the map for offline use.
 
 ## Explore the Feni pack
