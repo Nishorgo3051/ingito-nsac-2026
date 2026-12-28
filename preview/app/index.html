@@ -1,3 +1,5 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ingito Preview · ইঙ্গিত প্রিভিউ</title>
 
 <!--
@@ -219,6 +221,7 @@
   html[lang="bn"] #seen, html[lang="bn"] #stale { font-size: 0.9rem; }
   .seg { flex: none; display: flex; border: 1.5px solid rgba(234, 230, 217, 0.7); border-radius: var(--r-pill); overflow: hidden; }
   .seg button { min-width: var(--tap); height: var(--tap); padding: 0 0.6rem; font-weight: 700; font-size: 0.92rem; }
+  .seg button:focus-visible { outline-offset: -4px; outline-color: currentColor; }
   .seg button[aria-pressed="true"] { background: var(--delta-sand); color: var(--river-deep); }
   #chip-net {
     flex: none; font-size: 0.74rem; font-weight: 700; border-radius: var(--r-pill); padding: 0.1rem 0.55rem;
@@ -415,14 +418,15 @@
   }
 
   /* ================= first run ================= */
-  #gate { grid-row: 2 / -1; grid-column: 1 / -1; z-index: 10; overflow-y: auto; padding: 1.8rem 1.1rem; background: var(--river-deep); color: var(--delta-sand); }
+  #gate { grid-row: 2 / -1; grid-column: 1 / -1; z-index: 10; overflow-y: auto; padding: 1.8rem 1.1rem; background: var(--bg); color: var(--ink); }
   .gate-inner { max-width: 30rem; margin: 0 auto; }
   .gate-logo { width: 5rem; height: 5rem; display: block; }
   .gate-word { display: grid; margin: var(--s3) 0 0; line-height: 1.15; }
   .gate-word b { font-size: 1.05rem; letter-spacing: 0.34em; }
   .gate-word span { font-size: 1.15rem; font-weight: 600; }
-  #gate h1 { margin: var(--s5) 0 0.35rem; font-size: 1.6rem; font-weight: 700; line-height: 1.2; color: #faf8f2; }
-  #gate .sub { margin: 0 0 var(--s4); font-size: 1rem; color: var(--floodplain); }
+  #gate h1 { margin: var(--s5) 0 0.35rem; font-size: 1.6rem; font-weight: 700; line-height: 1.2; color: var(--ink); }
+  #gate .sub { margin: 0 0 var(--s4); font-size: 1rem; color: var(--dim); }
+  #gate a { color: var(--teal-ink); }
   #gate .card { border-radius: var(--r-lg); padding: 0.9rem; background: var(--surface); color: var(--ink); }
   #gate .row { display: flex; justify-content: space-between; gap: 0.6rem; font-size: 0.95rem; padding: 0.12rem 0; }
   #progress { margin-top: 0.6rem; font-size: 1rem; font-weight: 700; min-height: 1.5em; }
@@ -550,6 +554,7 @@
     <div class="top">
       <svg class="logo" role="img" aria-label="INGITO ইঙ্গিত"><use href="#logo"/></svg>
       <p id="seen"></p>
+      <div class="seg"><button type="button" id="theme-toggle" aria-pressed="false" data-t="darkMode">Dark mode</button></div>
       <div class="seg" id="lang" role="group" aria-label="Language / ভাষা">
         <button data-lang="en" aria-pressed="false" lang="en">EN</button>
         <button data-lang="bn" aria-pressed="false" lang="bn">বাংলা</button>
